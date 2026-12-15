@@ -1,6 +1,18 @@
 use macroquad::prelude::*;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ViewportShading { Wireframe, Solid, MaterialPreview, Textured }
+
+impl ViewportShading {
+    pub fn next(self) -> Self {
+        match self { Self::Wireframe => Self::Solid, Self::Solid => Self::MaterialPreview, Self::MaterialPreview => Self::Textured, Self::Textured => Self::Wireframe }
+    }
+    pub fn label(self) -> &'static str {
+        match self { Self::Wireframe => "Wire", Self::Solid => "Solid", Self::MaterialPreview => "Material", Self::Textured => "Texture" }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Tool { Select, Move, Rotate, Scale }
 
 impl Tool {
@@ -22,6 +34,7 @@ pub struct WorkspaceUi {
     pub ui_scale: f32,
     pub object_count: usize,
     pub selected_object: usize,
+    pub shading: ViewportShading,
     active_workspace: usize,
     selected_property_tab: usize,
 }
@@ -38,6 +51,7 @@ impl Default for WorkspaceUi {
             ui_scale: if screen_width() < 700.0 { 0.78 } else { 1.0 },
             object_count: 1,
             selected_object: 0,
+            shading: ViewportShading::Solid,
             active_workspace: 0,
             selected_property_tab: 0,
         }
@@ -58,6 +72,7 @@ impl WorkspaceUi {
         if is_key_pressed(KeyCode::R) { self.active_tool = Tool::Rotate; }
         if is_key_pressed(KeyCode::S) { self.active_tool = Tool::Scale; }
         if is_key_pressed(KeyCode::Tab) { self.edit_mode = !self.edit_mode; }
+        if is_key_pressed(KeyCode::F5) { self.shading = self.shading.next(); }
         if is_key_pressed(KeyCode::Equal) { self.ui_scale = (self.ui_scale + 0.05).clamp(0.55, 1.6); }
         if is_key_pressed(KeyCode::Minus) { self.ui_scale = (self.ui_scale - 0.05).clamp(0.55, 1.6); }
 
@@ -119,6 +134,14 @@ impl WorkspaceUi {
         // Object/Edit mode selector.
         if self.hit(raw, 70.0, 76.0, 145.0, 34.0) {
             self.edit_mode = !self.edit_mode;
+            return true;
+        }
+        // Viewport shading selector: four compact modes beside the viewport header.
+        let side_w = if w >= 900.0 { 250.0 } else { 0.0 };
+        let shading_x = w - side_w - 270.0;
+        if p.y >= 76.0 && p.y <= 110.0 && p.x >= shading_x && p.x <= shading_x + 260.0 {
+            let mode = ((p.x - shading_x) / 65.0).floor().clamp(0.0, 3.0) as usize;
+            self.shading = [ViewportShading::Wireframe, ViewportShading::Solid, ViewportShading::MaterialPreview, ViewportShading::Textured][mode];
             return true;
         }
         // Timeline header toggle.
@@ -185,6 +208,14 @@ impl WorkspaceUi {
         draw_rectangle(68.0*s, 76.0*s, 148.0*s, 34.0*s, panel_dark);
         draw_text(if self.edit_mode { "Edit Mode  ▾" } else { "Object Mode  ▾" }, 78.0*s, 98.0*s, 13.0*s, fg);
         draw_text("View   Select   Add   Object", 228.0*s, 98.0*s, 12.0*s, muted);
+        let shading_x = w - side_w - 270.0;
+        let shading_modes = [ViewportShading::Wireframe, ViewportShading::Solid, ViewportShading::MaterialPreview, ViewportShading::Textured];
+        for (index, mode) in shading_modes.iter().enumerate() {
+            let bx = shading_x + index as f32 * 65.0;
+            let active = self.shading == *mode;
+            draw_rectangle(bx*s, 79.0*s, 61.0*s, 27.0*s, if active { Color::from_rgba(75, 61, 48, 255) } else { panel_dark });
+            draw_text(mode.label(), (bx + 5.0)*s, 97.0*s, 9.5*s, if active { accent } else { muted });
+        }
         draw_text("Global", 76.0*s, 128.0*s, 10.0*s, muted);
 
         // Outliner and Properties occupy a docked right column on desktop widths.
