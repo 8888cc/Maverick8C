@@ -235,7 +235,7 @@ fn handle_desktop_input(camera: &mut OrbitCamera, state: &mut InputState, select
     }
 }
 
-fn handle_touch_input(camera: &mut OrbitCamera, state: &mut InputState, selected: &mut bool) {
+fn handle_touch_input(camera: &mut OrbitCamera, state: &mut InputState, selected: &mut bool, edit_mode: bool, model: &mut ModelingMesh) {
     let touches = touches();
     let mut current = HashMap::new();
     for touch in &touches {
@@ -280,7 +280,12 @@ fn handle_touch_input(camera: &mut OrbitCamera, state: &mut InputState, selected
     for touch in &touches {
         if touch.phase == TouchPhase::Ended {
             if !state.touch_moved {
-                *selected = ray_hits_default_cube(*camera, touch.position);
+                if edit_mode {
+                    let (origin, direction) = screen_ray(*camera, touch.position);
+                    model.pick_component(origin, direction);
+                } else {
+                    *selected = ray_hits_default_cube(*camera, touch.position);
+                }
             }
             state.touch_start = None;
         }
@@ -324,7 +329,7 @@ async fn main() {
                 }
             }
             if cfg!(target_os = "android") {
-                handle_touch_input(&mut camera, &mut input, &mut cube_selected);
+                handle_touch_input(&mut camera, &mut input, &mut cube_selected, workspace_ui.edit_mode, &mut model);
             } else {
                 handle_desktop_input(&mut camera, &mut input, &mut cube_selected, workspace_ui.edit_mode, &mut model);
             }
