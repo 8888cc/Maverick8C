@@ -245,3 +245,41 @@ fn export_mesh(objects: &[ModelingMesh], path: &Path) -> Result<(), String> {
         _ => Err(String::from("Unsupported export format. Use .obj, .stl or .ply.")),
     }
 }
+
+/// Import mesh bytes received from Android's document picker.
+pub fn import_mesh_bytes(bytes: &[u8], display_name: &str) -> Result<Vec<ModelingMesh>, String> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT_FILE: AtomicU64 = AtomicU64::new(0);
+    let extension = Path::new(display_name).extension().and_then(|value| value.to_str())
+        .unwrap_or("").to_ascii_lowercase();
+    if !matches!(extension.as_str(), "obj" | "stl" | "ply") {
+        return Err(String::from("Unsupported mesh format. Choose OBJ, STL or ASCII PLY."));
+    }
+    let path = std::env::temp_dir().join(format!(
+        "maverick8c-import-{}-{}.{}",
+        std::process::id(), NEXT_FILE.fetch_add(1, Ordering::Relaxed), extension
+    ));
+    fs::write(&path, bytes).map_err(|error| format!("Cannot stage imported document: {error}"))?;
+    let result = import_mesh(&path);
+    let _ = fs::remove_file(&path);
+    result
+}
+
+/// Serialize a mesh to bytes for Android's ACTION_CREATE_DOCUMENT flow.
+pub fn export_mesh_bytes(objects: &[ModelingMesh], display_name: &str) -> Result<Vec<u8>, String> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT_FILE: AtomicU64 = AtomicU64::new(0);
+    let extension = Path::new(display_name).extension().and_then(|value| value.to_str())
+        .unwrap_or("").to_ascii_lowercase();
+    if !matches!(extension.as_str(), "obj" | "stl" | "ply") {
+        return Err(String::from("Unsupported export format. Use .obj, .stl or .ply."));
+    }
+    let path = std::env::temp_dir().join(format!(
+        "maverick8c-export-{}-{}.{}",
+        std::process::id(), NEXT_FILE.fetch_add(1, Ordering::Relaxed), extension
+    ));
+    export_mesh(objects, &path)?;
+    let result = fs::read(&path).map_err(|error| format!("Cannot read exported mesh: {error}"));
+    let _ = fs::remove_file(&path);
+    result
+}
