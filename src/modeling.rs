@@ -64,6 +64,64 @@ impl Default for ModelingMesh {
 }
 
 impl ModelingMesh {
+    /// Append a primitive to this mesh in local space. Used by Edit Mode's Add menu.
+    pub fn append_primitive(&mut self, kind: u8) {
+        let base = self.vertices.len();
+        match kind {
+            1 => {
+                let cube = Self::default();
+                self.vertices.extend(cube.vertices);
+                self.faces.extend(cube.faces.into_iter().map(|face| face.into_iter().map(|i| i + base).collect()));
+                self.selected_face = self.faces.len().saturating_sub(1);
+            }
+            2 => {
+                self.vertices.extend([
+                    vec3(-1.0, 0.0, -1.0), vec3(1.0, 0.0, -1.0),
+                    vec3(1.0, 0.0, 1.0), vec3(-1.0, 0.0, 1.0),
+                ]);
+                self.faces.push(vec![base, base + 1, base + 2, base + 3]);
+                self.selected_face = self.faces.len() - 1;
+            }
+            3 => {
+                const RINGS: usize = 8;
+                const SEGMENTS: usize = 12;
+                self.vertices.push(vec3(0.0, 1.0, 0.0));
+                for ring in 1..RINGS {
+                    let phi = std::f32::consts::PI * ring as f32 / RINGS as f32;
+                    for segment in 0..SEGMENTS {
+                        let theta = std::f32::consts::TAU * segment as f32 / SEGMENTS as f32;
+                        self.vertices.push(vec3(phi.sin() * theta.cos(), phi.cos(), phi.sin() * theta.sin()));
+                    }
+                }
+                let bottom = self.vertices.len();
+                self.vertices.push(vec3(0.0, -1.0, 0.0));
+                for segment in 0..SEGMENTS {
+                    let next = (segment + 1) % SEGMENTS;
+                    self.faces.push(vec![base, base + 1 + segment, base + 1 + next]);
+                }
+                for ring in 0..(RINGS - 2) {
+                    let first = base + 1 + ring * SEGMENTS;
+                    let second = first + SEGMENTS;
+                    for segment in 0..SEGMENTS {
+                        let next = (segment + 1) % SEGMENTS;
+                        self.faces.push(vec![first + segment, second + segment, second + next, first + next]);
+                    }
+                }
+                let last_ring = base + 1 + (RINGS - 2) * SEGMENTS;
+                for segment in 0..SEGMENTS {
+                    let next = (segment + 1) % SEGMENTS;
+                    self.faces.push(vec![last_ring + segment, bottom, last_ring + next]);
+                }
+                self.selected_face = self.faces.len().saturating_sub(1);
+            }
+            _ => return,
+        }
+        self.selected_vertex = None;
+        self.selected_edge = None;
+        self.component_mode = ComponentMode::Face;
+        self.edit_selection = true;
+    }
+
     /// Evaluate the non-destructive modifier stack into a renderable mesh copy.
     pub fn evaluated(&self) -> Self {
         let mut result = self.clone();
