@@ -27,6 +27,7 @@ impl Tool {
 pub struct WorkspaceUi {
     pub active_tool: Tool,
     pub edit_mode: bool,
+    pub armature_edit_mode: bool,
     pub show_outliner: bool,
     pub show_properties: bool,
     pub show_timeline: bool,
@@ -46,6 +47,7 @@ impl Default for WorkspaceUi {
         Self {
             active_tool: Tool::Select,
             edit_mode: false,
+            armature_edit_mode: false,
             show_outliner: true,
             show_properties: true,
             show_timeline: true,
@@ -75,7 +77,7 @@ impl WorkspaceUi {
         if is_key_pressed(KeyCode::G) { self.active_tool = Tool::Move; }
         if is_key_pressed(KeyCode::R) { self.active_tool = Tool::Rotate; }
         if is_key_pressed(KeyCode::S) { self.active_tool = Tool::Scale; }
-        if is_key_pressed(KeyCode::Tab) { self.edit_mode = !self.edit_mode; }
+        if is_key_pressed(KeyCode::Tab) && !is_key_down(KeyCode::LeftControl) && !is_key_down(KeyCode::RightControl) { self.edit_mode = !self.edit_mode; }
         if is_key_pressed(KeyCode::F5) { self.shading = self.shading.next(); }
         if is_key_pressed(KeyCode::Equal) { self.ui_scale = (self.ui_scale + 0.05).clamp(0.55, 1.6); }
         if is_key_pressed(KeyCode::Minus) { self.ui_scale = (self.ui_scale - 0.05).clamp(0.55, 1.6); }
@@ -157,6 +159,18 @@ impl WorkspaceUi {
             self.file_request = Some(5);
             return true;
         }
+        if p.y >= 112.0 && p.y <= 144.0 && p.x >= 164.0 && p.x <= 300.0 {
+            self.file_request = Some(6);
+            return true;
+        }
+        if p.y >= 112.0 && p.y <= 144.0 && p.x >= 304.0 && p.x <= 390.0 {
+            self.file_request = Some(7);
+            return true;
+        }
+        if p.y >= 112.0 && p.y <= 144.0 && p.x >= 394.0 && p.x <= 480.0 {
+            self.file_request = Some(8);
+            return true;
+        }
         // Timeline header toggle.
         if p.y >= h - 180.0 && p.y <= h - 140.0 {
             self.show_timeline = !self.show_timeline;
@@ -230,6 +244,9 @@ impl WorkspaceUi {
             draw_text(mode.label(), (bx + 5.0)*s, 97.0*s, 9.5*s, if active { accent } else { muted });
         }
         draw_text("Add  +", 76.0*s, 128.0*s, 11.0*s, accent);
+        draw_text(if self.armature_edit_mode { "Armature Edit  [ON]" } else { "Armature Edit" }, 168.0*s, 128.0*s, 10.0*s, if self.armature_edit_mode { YELLOW } else { muted });
+        draw_text("Extrude", 306.0*s, 128.0*s, 10.0*s, muted);
+        draw_text("Delete Bone", 396.0*s, 128.0*s, 10.0*s, muted);
 
         // Outliner and Properties occupy a docked right column on desktop widths.
         if self.show_outliner && side_w > 0.0 {
@@ -298,7 +315,7 @@ impl WorkspaceUi {
 
         // Status bar.
         draw_rectangle(0.0, (h - 24.0)*s, w*s, 24.0*s, panel_dark);
-        draw_text(if self.edit_mode { "EDIT MODE" } else { "OBJECT MODE" }, 10.0*s, (h - 8.0)*s, 10.0*s, accent);
+        draw_text(if self.armature_edit_mode { "ARMATURE EDIT" } else if self.edit_mode { "EDIT MODE" } else { "OBJECT MODE" }, 10.0*s, (h - 8.0)*s, 10.0*s, accent);
         draw_text(self.active_tool.label(), 112.0*s, (h - 8.0)*s, 10.0*s, fg);
         draw_text("Maverick-8C  |  Blender-style workspace", 220.0*s, (h - 8.0)*s, 10.0*s, muted);
 
