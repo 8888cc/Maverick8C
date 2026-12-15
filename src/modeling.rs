@@ -463,6 +463,109 @@ impl ModelingMesh {
         self.edit_selection = true;
     }
 
+    /// Cut a continuous edge loop through connected quad faces.
+    /// The selected edge seeds the loop; each crossed quad contributes its opposite edge.
+    pub fn loop_cut_selected_edge(&mut self) -> bool {
+        let Some((start_a, start_b)) = self.selected_edge else { return false; };
+        if start_a >= self.vertices.len() || start_b >= self.vertices.len() || start_a == start_b { return false; }
+
+        let edge_key = |a: usize, b: usize| (a.min(b), a.max(b));
+        let mut crossed = std::collections::HashSet::<(usize, usize)>::new();
+        let mut queue = std::collections::VecDeque::<(usize, usize)>::new();
+        crossed.insert(edge_key(start_a, start_b));
+        queue.push_back(edge_key(start_a, start_b));
+
+        while let Some((edge_a, edge_b)) = queue.pop_front() {
+            for face in &self.faces {
+                if face.len() != 4 { continue; }
+                for i in 0..4 {
+                    if edge_key(face[i], face[(i + 1) % 4]) == (edge_a, edge_b) {
+                        let opposite = edge_key(face[(i + 2) % 4], face[(i + 3) % 4]);
+                        if crossed.insert(opposite) { queue.push_back(opposite); }
+                    }
+                }
+            }
+        }
+
+        let affected = self.faces.iter().filter(|face| {
+            face.len() == 4 && (0..4).filter(|&i| crossed.contains(&edge_key(face[i], face[(i + 1) % 4]))).count() == 2
+        }).count();
+        if affected == 0 { return false; }
+
+        let mut midpoint_indices = std::collections::HashMap::<(usize, usize), usize>::new();
+        let mut new_vertices = self.vertices.clone();
+        for &(a, b) in &crossed {
+            let index = new_vertices.len();
+            new_vertices.push((self.vertices[a] + self.vertices[b]) * 0.5);
+            midpoint_indices.insert((a, b), index);
+        }
+
+        let mut new_faces = Vec::<Vec<usize>>::new();
+        let mut first_new_face = None;
+        for face in &self.faces {
+            if face.len() != 4 {
+                new_faces.push(face.clone());
+                continue;
+            }
+            let cut_edges: Vec<usize> = (0..4)
+                .filter(|&i| crossed.contains(&edge_key(face[i], face[(i + 1) % 4])))
+                .collect();
+            if cut_edges.len() != 2 {
+                new_faces.push(face.clone());
+                continue;
+            }
+
+            // Insert shared edge midpoints into the face boundary, then split the
+            // boundary into the two paths between the midpoint pair.
+            let mut boundary = Vec::<usize>::new();
+            for i in 0..4 {
+                boundary.push(face[i]);
+                if let Some(&mid) = midpoint_indices.get(&edge_key(face[i], face[(i + 1) % 4])) {
+                    boundary.push(mid);
+                }
+            }
+            let cuts: Vec<usize> = boundary.iter().enumerate()
+                .filter_map(|(i, &v)| midpoint_indices.values().any(|&mid| mid == v).then_some(i))
+                .collect();
+            if cuts.len() != 2 {
+                new_faces.push(face.clone());
+                continue;
+            }
+            let (a, b) = (cuts[0], cuts[1]);
+            let mut first = Vec::new();
+            let mut i = a;
+            loop {
+                first.push(boundary[i]);
+                if i == b { break; }
+                i = (i + 1) % boundary.len();
+            }
+            let mut second = Vec::new();
+            i = b;
+            loop {
+                second.push(boundary[i]);
+                if i == a { break; }
+                i = (i + 1) % boundary.len();
+            }
+            if first.len() >= 3 && second.len() >= 3 {
+                if first_new_face.is_none() { first_new_face = Some(new_faces.len()); }
+                new_faces.push(first);
+                new_faces.push(second);
+            } else {
+                new_faces.push(face.clone());
+            }
+        }
+
+        if new_faces.len() == self.faces.len() { return false; }
+        self.vertices = new_vertices;
+        self.faces = new_faces;
+        self.selected_face = first_new_face.unwrap_or(0).min(self.faces.len().saturating_sub(1));
+        self.selected_vertex = None;
+        self.selected_edge = None;
+        self.component_mode = ComponentMode::Face;
+        self.edit_selection = true;
+        true
+    }
+
     pub fn cycle_face(&mut self) {
         if !self.faces.is_empty() { self.selected_face=(self.selected_face+1)%self.faces.len(); }
     }
