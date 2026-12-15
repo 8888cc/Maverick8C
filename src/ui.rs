@@ -263,7 +263,7 @@ impl WorkspaceUi {
                 draw_text("Shift+M Mirror  |  Ctrl+1/2 Subdivide", (x + 12.0)*s, (h - 84.0)*s, 9.0*s, muted);
                 draw_text("Ctrl+B Union  |  Ctrl+Shift+B Difference", (x + 12.0)*s, (h - 62.0)*s, 8.5*s, muted);
                 draw_text("Ctrl+Alt+B Intersect", (x + 12.0)*s, (h - 42.0)*s, 9.0*s, muted);
-                draw_text("Ctrl+Shift+V Bevel  |  Ctrl+Alt+V Segments", (x + 12.0)*s, (h - 22.0)*s, 8.5*s, muted);
+                draw_text("Ctrl+Shift+V Bevel  |  Ctrl+Alt+V Segments", (x + 12.0)*s, (h - 62.0)*s, 8.5*s, muted);
             }
             draw_text("Transform", (x + 12.0)*s, (y + 324.0)*s, 13.0*s, fg);
             draw_text("Location     X  0.000", (x + 12.0)*s, (y + 352.0)*s, 11.0*s, muted);
