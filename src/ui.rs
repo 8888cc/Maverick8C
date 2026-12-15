@@ -48,6 +48,15 @@ impl WorkspaceUi {
 
     // UI clicks are consumed so they never rotate or select the 3D scene underneath.
     pub fn handle_input(&mut self) -> bool {
+        // Desktop keyboard shortcuts remain available while the viewport has focus.
+        if is_key_pressed(KeyCode::Q) { self.active_tool = Tool::Select; }
+        if is_key_pressed(KeyCode::G) { self.active_tool = Tool::Move; }
+        if is_key_pressed(KeyCode::R) { self.active_tool = Tool::Rotate; }
+        if is_key_pressed(KeyCode::S) { self.active_tool = Tool::Scale; }
+        if is_key_pressed(KeyCode::Tab) { self.edit_mode = !self.edit_mode; }
+        if is_key_pressed(KeyCode::Equal) { self.ui_scale = (self.ui_scale + 0.05).clamp(0.55, 1.6); }
+        if is_key_pressed(KeyCode::Minus) { self.ui_scale = (self.ui_scale - 0.05).clamp(0.55, 1.6); }
+
         let mut press = None;
         if is_mouse_button_pressed(MouseButton::Left) {
             let (x, y) = mouse_position();
@@ -63,7 +72,6 @@ impl WorkspaceUi {
         let h = screen_height() / self.ui_scale;
 
         if self.show_display_settings {
-            if self.hit(raw, 0.0, 0.0, 1000.0, 1000.0) {
                 if self.hit(raw, w - 330.0, 90.0, 36.0, 32.0) {
                     self.ui_scale = (self.ui_scale - 0.05).clamp(0.55, 1.6);
                 } else if self.hit(raw, w - 285.0, 90.0, 36.0, 32.0) {
@@ -78,7 +86,6 @@ impl WorkspaceUi {
                     self.show_display_settings = false;
                 }
                 return true;
-            }
         }
 
         // Main desktop menu and application controls.
