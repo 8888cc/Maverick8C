@@ -33,3 +33,18 @@ cargo run
 ## Project direction
 
 The viewport is being built as the foundation for object editing, mesh selection, transforms, and the mobile modeling workflow. Android packaging and device-level performance validation are subsequent setup tasks; this initial commit is the interactive rendering prototype, not a finished Android release.
+
+
+## Workspace UI
+
+The workspace uses a Blender-inspired desktop layout adapted for touch devices:
+
+- Main menu and workspace tabs across the top.
+- Vertical tool shelf beside the viewport.
+- Docked Outliner and Properties areas on wide displays.
+- Timeline dock along the bottom.
+- Object/Edit mode selector and viewport status bar.
+- Adjustable UI scale (55%–160%) from the display settings button or keyboard `+` / `-`.
+- Tool shortcuts: `Q` select, `G` move, `R` rotate, `S` scale, and `Tab` toggle Object/Edit mode.
+
+The current UI pass establishes the layout and interaction shell. Tool operations, persistence of display preferences, and full Blender-style panel behavior are subsequent implementation work.
