@@ -210,6 +210,11 @@ fn draw_transform_gizmo(camera: OrbitCamera, origin: Vec3) {
     }
 }
 
+fn push_undo(history: &mut Vec<ModelingMesh>, model: &ModelingMesh) {
+    history.push(model.clone());
+    if history.len() > 100 { history.remove(0); }
+}
+
 fn append_numeric_input(input: &mut String) {
     let keys = [
         (KeyCode::Key0, '0'), (KeyCode::Key1, '1'), (KeyCode::Key2, '2'),
@@ -390,13 +395,26 @@ async fn main() {
     let mut model = ModelingMesh::default();
     let mut transform_axis = 0usize;
     let mut numeric_entry = String::new();
+    let mut undo_history: Vec<ModelingMesh> = Vec::new();
+    let mut redo_history: Vec<ModelingMesh> = Vec::new();
     let mut gizmo_drag: Option<(usize, Vec2, Vec2)> = None;
 
     loop {
         clear_background(Color::from_rgba(29, 33, 39, 255));
 
         let ui_consumed_input = workspace_ui.handle_input();
-        if !ui_consumed_input {
+        let control_down = is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl);
+        if control_down && is_key_pressed(KeyCode::Z) {
+            if let Some(previous) = undo_history.pop() {
+                redo_history.push(model.clone());
+                model = previous;
+            }
+        } else if control_down && is_key_pressed(KeyCode::Y) {
+            if let Some(next) = redo_history.pop() {
+                push_undo(&mut undo_history, &model);
+                model = next;
+            }
+        } else if !ui_consumed_input {
             if is_key_pressed(KeyCode::Key1) { model.component_mode = ComponentMode::Vertex; }
             if is_key_pressed(KeyCode::Key2) { model.component_mode = ComponentMode::Edge; }
             if is_key_pressed(KeyCode::Key3) { model.component_mode = ComponentMode::Face; }
@@ -408,6 +426,8 @@ async fn main() {
                 if is_key_pressed(KeyCode::Enter) && !numeric_entry.is_empty() {
                     if let Ok(value) = numeric_entry.parse::<f32>() {
                         if value.is_finite() {
+                            push_undo(&mut undo_history, &model);
+                            redo_history.clear();
                             match workspace_ui.active_tool {
                                 Tool::Move => model.translate(transform_axis, value),
                                 Tool::Rotate => model.rotate(transform_axis, value.to_radians()),
@@ -421,6 +441,8 @@ async fn main() {
                 if is_key_pressed(KeyCode::Escape) { numeric_entry.clear(); }
             }
             if workspace_ui.edit_mode && is_key_pressed(KeyCode::E) {
+                push_undo(&mut undo_history, &model);
+                redo_history.clear();
                 model.extrude_selected_face(1.0);
             }
             let step = if is_key_down(KeyCode::LeftShift) { 0.1 } else { 0.02 };
@@ -428,6 +450,8 @@ async fn main() {
             let negative = is_key_pressed(KeyCode::Left) || is_key_pressed(KeyCode::Down);
             let direction = (if positive { 1.0 } else { 0.0 }) - (if negative { 1.0 } else { 0.0 });
             if direction != 0.0 {
+                push_undo(&mut undo_history, &model);
+                redo_history.clear();
                 match workspace_ui.active_tool {
                     Tool::Move => model.translate(transform_axis, direction * step),
                     Tool::Rotate => model.rotate(transform_axis, direction * 0.05),
@@ -442,6 +466,8 @@ async fn main() {
                 let mouse = vec2(mx, my);
                 if is_mouse_button_pressed(MouseButton::Left) && !workspace_ui.edit_mode && cube_selected {
                     if let Some((axis, screen_axis)) = hit_transform_gizmo(camera, model.location, mouse) {
+                        push_undo(&mut undo_history, &model);
+                        redo_history.clear();
                         gizmo_drag = Some((axis, mouse, screen_axis));
                     }
                 }
