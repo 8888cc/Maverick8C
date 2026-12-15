@@ -120,8 +120,12 @@ fn screen_ray(camera: OrbitCamera, screen: Vec2) -> (Vec3, Vec3) {
     let aspect = width / height;
     let tangent = (45.0_f32.to_radians() * 0.5).tan();
 
-    let (origin, direction) = screen_ray(camera, screen);
-
+    let forward = (camera.target - camera.position()).normalize();
+    let right = forward.cross(Vec3::Y).normalize();
+    let up = right.cross(forward).normalize();
+    let ndc_x = (2.0 * screen.x / width - 1.0) * aspect * tangent;
+    let ndc_y = (1.0 - 2.0 * screen.y / height) * tangent;
+    let direction = (forward + right * ndc_x + up * ndc_y).normalize();
     (camera.position(), direction)
 }
 
