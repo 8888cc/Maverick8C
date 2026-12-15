@@ -156,7 +156,7 @@ impl TryFrom<MeshFile> for ModelingMesh {
             if point(bone.head).distance_squared(point(bone.tail)) < 1.0e-10 {
                 return Err("Project contains a zero-length bone".into());
             }
-            if bone.parent.map_or(false, |parent| parent >= file.bones.len() || parent == index) {
+            if bone.parent.map_or(false, |parent| parent >= index) {
                 return Err("Project contains an invalid bone parent".into());
             }
         }
@@ -213,4 +213,36 @@ pub fn decode(bytes: &[u8]) -> Result<(Vec<ModelingMesh>, usize), String> {
     let selected = file.selected_object.min(file.objects.len() - 1);
     let objects = file.objects.into_iter().map(ModelingMesh::try_from).collect::<Result<Vec<_>, _>>()?;
     Ok((objects, selected))
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn armature_round_trip_preserves_hierarchy() {
+        let mut mesh = ModelingMesh::default();
+        mesh.add_humanoid_armature();
+        let bytes = encode(&[mesh], 0).expect("encode rigged project");
+        let (loaded, selected) = decode(&bytes).expect("decode rigged project");
+        assert_eq!(selected, 0);
+        assert_eq!(loaded[0].bones.len(), 12);
+        assert_eq!(loaded[0].bones[1].parent, Some(0));
+        assert_eq!(loaded[0].bones[5].name, "Forearm.L");
+        assert_eq!(loaded[0].selected_bone, Some(1));
+    }
+
+    #[test]
+    fn version_one_projects_without_armatures_still_load() {
+        let bytes = encode(&[ModelingMesh::default()], 0).expect("encode project");
+        let mut value: serde_json::Value = serde_json::from_slice(&bytes).expect("json");
+        value["version"] = serde_json::Value::from(1);
+        let object = value["objects"][0].as_object_mut().expect("object");
+        object.remove("bones");
+        object.remove("selected_bone");
+        let legacy = serde_json::to_vec(&value).expect("legacy json");
+        let (loaded, _) = decode(&legacy).expect("load v1 project");
+        assert!(loaded[0].bones.is_empty());
+    }
 }
