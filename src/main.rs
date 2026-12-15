@@ -1,7 +1,9 @@
 use macroquad::prelude::*;
 use std::collections::HashMap;
 mod ui;
-use ui::WorkspaceUi;
+mod modeling;
+use ui::{WorkspaceUi, Tool};
+use modeling::{ModelingMesh, ComponentMode};
 
 const CUBE_HALF: f32 = 1.0;
 const GRID_EXTENT: i32 = 20;
@@ -192,12 +194,13 @@ fn draw_hud(selected: bool) {
     );
 }
 
-fn handle_desktop_input(camera: &mut OrbitCamera, state: &mut InputState, selected: &mut bool) {
+fn handle_desktop_input(camera: &mut OrbitCamera, state: &mut InputState, selected: &mut bool, edit_mode: bool, model: &mut ModelingMesh) {
     let (mouse_x, mouse_y) = mouse_position();
     let mouse = Vec2::new(mouse_x, mouse_y);
     if is_mouse_button_pressed(MouseButton::Left) {
         state.mouse_dragging = true;
         state.previous_mouse = mouse;
+        if edit_mode { model.cycle_face(); }
         if ray_hits_default_cube(*camera, mouse) {
             *selected = true;
         } else {
@@ -288,33 +291,46 @@ async fn main() {
     let mut input = InputState::default();
     let mut cube_selected = false;
     let mut workspace_ui = WorkspaceUi::default();
+    let mut model = ModelingMesh::default();
+    let mut transform_axis = 0usize;
 
     loop {
         clear_background(Color::from_rgba(29, 33, 39, 255));
 
         let ui_consumed_input = workspace_ui.handle_input();
         if !ui_consumed_input {
+            if is_key_pressed(KeyCode::Key1) { model.component_mode = ComponentMode::Vertex; }
+            if is_key_pressed(KeyCode::Key2) { model.component_mode = ComponentMode::Edge; }
+            if is_key_pressed(KeyCode::Key3) { model.component_mode = ComponentMode::Face; }
+            if is_key_pressed(KeyCode::X) { transform_axis = 0; }
+            if is_key_pressed(KeyCode::Y) { transform_axis = 1; }
+            if is_key_pressed(KeyCode::Z) { transform_axis = 2; }
+            if workspace_ui.edit_mode && is_key_pressed(KeyCode::E) {
+                model.extrude_selected_face(1.0);
+            }
+            let step = if is_key_down(KeyCode::LeftShift) { 0.1 } else { 0.02 };
+            let positive = is_key_pressed(KeyCode::ArrowRight) || is_key_pressed(KeyCode::ArrowUp);
+            let negative = is_key_pressed(KeyCode::ArrowLeft) || is_key_pressed(KeyCode::ArrowDown);
+            let direction = (if positive { 1.0 } else { 0.0 }) - (if negative { 1.0 } else { 0.0 });
+            if direction != 0.0 {
+                match workspace_ui.active_tool {
+                    Tool::Move => model.translate(transform_axis, direction * step),
+                    Tool::Rotate => model.rotate(transform_axis, direction * 0.05),
+                    Tool::Scale => model.scale_by(if direction > 0.0 { 1.05 } else { 0.95 }),
+                    Tool::Select => {}
+                }
+            }
             if cfg!(target_os = "android") {
                 handle_touch_input(&mut camera, &mut input, &mut cube_selected);
             } else {
-                handle_desktop_input(&mut camera, &mut input, &mut cube_selected);
+                handle_desktop_input(&mut camera, &mut input, &mut cube_selected, workspace_ui.edit_mode, &mut model);
             }
         }
 
         set_camera(&camera.frame());
         draw_workspace_grid();
 
-        let cube_color = if cube_selected {
-            Color::from_rgba(190, 112, 62, 255)
-        } else {
-            Color::from_rgba(112, 133, 157, 255)
-        };
-        draw_cube(Vec3::ZERO, Vec3::splat(2.0), None, cube_color);
-        draw_cube_wires(
-            Vec3::ZERO,
-            Vec3::splat(2.006),
-            if cube_selected { ORANGE } else { Color::from_rgba(26, 31, 38, 255) },
-        );
+        model.draw(workspace_ui.edit_mode);
 
         set_default_camera();
         // WorkspaceUi owns all on-screen chrome; avoid drawing the legacy duplicate HUD.
