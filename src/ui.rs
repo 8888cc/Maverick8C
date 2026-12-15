@@ -1,37 +1,27 @@
 use macroquad::prelude::*;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Tool {
-    Select,
-    Move,
-    Rotate,
-    Scale,
-}
+pub enum Tool { Select, Move, Rotate, Scale }
 
 impl Tool {
     fn label(self) -> &'static str {
-        match self {
-            Self::Select => "Select",
-            Self::Move => "Move",
-            Self::Rotate => "Rotate",
-            Self::Scale => "Scale",
-        }
+        match self { Self::Select => "Select", Self::Move => "Move", Self::Rotate => "Rotate", Self::Scale => "Scale" }
     }
-
     fn shortcut(self) -> &'static str {
-        match self {
-            Self::Select => "Q",
-            Self::Move => "G",
-            Self::Rotate => "R",
-            Self::Scale => "S",
-        }
+        match self { Self::Select => "Q", Self::Move => "G", Self::Rotate => "R", Self::Scale => "S" }
     }
 }
 
 pub struct WorkspaceUi {
     pub active_tool: Tool,
     pub edit_mode: bool,
-    pub show_scene_panel: bool,
+    pub show_outliner: bool,
+    pub show_properties: bool,
+    pub show_timeline: bool,
+    pub show_display_settings: bool,
+    pub ui_scale: f32,
+    active_workspace: usize,
+    selected_property_tab: usize,
 }
 
 impl Default for WorkspaceUi {
@@ -39,13 +29,24 @@ impl Default for WorkspaceUi {
         Self {
             active_tool: Tool::Select,
             edit_mode: false,
-            show_scene_panel: true,
+            show_outliner: true,
+            show_properties: true,
+            show_timeline: true,
+            show_display_settings: false,
+            ui_scale: if screen_width() < 700.0 { 0.78 } else { 1.0 },
+            active_workspace: 0,
+            selected_property_tab: 0,
         }
     }
 }
 
 impl WorkspaceUi {
-    // Returns true when a pointer press is consumed by the interface.
+    fn s(&self, value: f32) -> f32 { value * self.ui_scale }
+    fn hit(&self, p: Vec2, x: f32, y: f32, w: f32, h: f32) -> bool {
+        p.x >= self.s(x) && p.x <= self.s(x + w) && p.y >= self.s(y) && p.y <= self.s(y + h)
+    }
+
+    // UI clicks are consumed so they never rotate or select the 3D scene underneath.
     pub fn handle_input(&mut self) -> bool {
         let mut press = None;
         if is_mouse_button_pressed(MouseButton::Left) {
@@ -53,129 +54,185 @@ impl WorkspaceUi {
             press = Some(Vec2::new(x, y));
         } else {
             for touch in get_touches() {
-                if touch.phase == TouchPhase::Started {
-                    press = Some(touch.position);
-                    break;
+                if touch.phase == TouchPhase::Started { press = Some(touch.position); break; }
+            }
+        }
+        let Some(raw) = press else { return false };
+        let p = raw / self.ui_scale;
+        let w = screen_width() / self.ui_scale;
+        let h = screen_height() / self.ui_scale;
+
+        if self.show_display_settings {
+            if self.hit(raw, 0.0, 0.0, 1000.0, 1000.0) {
+                if self.hit(raw, w - 330.0, 90.0, 36.0, 32.0) {
+                    self.ui_scale = (self.ui_scale - 0.05).clamp(0.55, 1.6);
+                } else if self.hit(raw, w - 285.0, 90.0, 36.0, 32.0) {
+                    self.ui_scale = (self.ui_scale + 0.05).clamp(0.55, 1.6);
+                } else if self.hit(raw, w - 330.0, 140.0, 85.0, 30.0) {
+                    self.ui_scale = 0.75;
+                } else if self.hit(raw, w - 235.0, 140.0, 85.0, 30.0) {
+                    self.ui_scale = 1.0;
+                } else if self.hit(raw, w - 140.0, 140.0, 85.0, 30.0) {
+                    self.ui_scale = 1.25;
+                } else if self.hit(raw, w - 50.0, 14.0, 36.0, 30.0) {
+                    self.show_display_settings = false;
                 }
+                return true;
             }
         }
 
-        let Some(point) = press else { return false };
-        let width = screen_width();
-        let height = screen_height();
-
-        // Header controls: mode switch and scene-panel visibility.
-        if point.y <= 58.0 {
-            if point.x >= 132.0 && point.x <= 245.0 {
-                self.edit_mode = !self.edit_mode;
-            } else if point.x >= width - 62.0 {
-                self.show_scene_panel = !self.show_scene_panel;
-            }
+        // Main desktop menu and application controls.
+        if p.y <= 32.0 {
+            if p.x >= w - 46.0 { self.show_display_settings = true; }
             return true;
         }
-
-        // Tool rail.
-        let rail_x = 12.0;
-        let rail_y = 72.0;
-        if point.x >= rail_x && point.x <= rail_x + 52.0
-            && point.y >= rail_y && point.y <= rail_y + 4.0 * 54.0
-        {
-            let index = ((point.y - rail_y) / 54.0) as usize;
-            self.active_tool = match index {
-                0 => Tool::Select,
-                1 => Tool::Move,
-                2 => Tool::Rotate,
-                _ => Tool::Scale,
-            };
+        // Workspace tabs.
+        if p.y >= 34.0 && p.y <= 66.0 {
+            let start = 190.0;
+            let tab = ((p.x - start) / 104.0).floor() as isize;
+            if (0..5).contains(&tab) { self.active_workspace = tab as usize; }
             return true;
         }
-
-        // Footer is reserved for status and tool hints.
-        if point.y >= height - 36.0 {
+        // Left vertical tool shelf.
+        if self.hit(raw, 10.0, 78.0, 48.0, 220.0) {
+            let index = ((p.y - 82.0) / 52.0).floor() as usize;
+            self.active_tool = match index { 0 => Tool::Select, 1 => Tool::Move, 2 => Tool::Rotate, _ => Tool::Scale };
             return true;
         }
-
-        // Optional scene panel on wide layouts.
-        if width >= 760.0 && self.show_scene_panel
-            && point.x >= width - 196.0 && point.y >= 64.0 && point.y < 250.0
-        {
+        // Object/Edit mode selector.
+        if self.hit(raw, 70.0, 76.0, 145.0, 34.0) {
+            self.edit_mode = !self.edit_mode;
             return true;
         }
-
+        // Timeline header toggle.
+        if p.y >= h - 180.0 && p.y <= h - 140.0 {
+            self.show_timeline = !self.show_timeline;
+            return true;
+        }
+        // Right-hand Properties tabs.
+        if self.show_properties && w >= 720.0 && p.x >= w - 286.0 && p.x <= w - 244.0 && p.y >= 300.0 {
+            self.selected_property_tab = ((p.y - 300.0) / 44.0).floor().clamp(0.0, 5.0) as usize;
+            return true;
+        }
+        // Outliner selection region.
+        if self.show_outliner && w >= 720.0 && p.x >= w - 240.0 && p.y >= 78.0 && p.y <= 280.0 {
+            return true;
+        }
+        // Footer status strip.
+        if p.y >= h - 24.0 { return true; }
         false
     }
 
     pub fn draw(&self) {
-        let width = screen_width();
-        let height = screen_height();
-        let panel = Color::from_rgba(24, 27, 33, 245);
-        let panel_alt = Color::from_rgba(32, 36, 43, 250);
-        let border = Color::from_rgba(61, 68, 79, 255);
-        let text = Color::from_rgba(226, 231, 238, 255);
-        let muted = Color::from_rgba(143, 152, 165, 255);
-        let accent = Color::from_rgba(218, 132, 75, 255);
+        let w = screen_width() / self.ui_scale;
+        let h = screen_height() / self.ui_scale;
+        let s = self.ui_scale;
+        let bg = Color::from_rgba(29, 31, 35, 255);
+        let header = Color::from_rgba(38, 40, 45, 255);
+        let panel = Color::from_rgba(45, 47, 53, 255);
+        let panel_dark = Color::from_rgba(34, 36, 41, 255);
+        let border = Color::from_rgba(19, 20, 23, 255);
+        let fg = Color::from_rgba(218, 220, 224, 255);
+        let muted = Color::from_rgba(151, 155, 163, 255);
+        let accent = Color::from_rgba(224, 139, 78, 255);
 
-        // Top application bar.
-        draw_rectangle(0.0, 0.0, width, 58.0, panel);
-        draw_line(0.0, 58.0, width, 58.0, border);
-        draw_text("MAVERICK", 16.0, 25.0, 18.0, text);
-        draw_text("8C", 100.0, 25.0, 18.0, accent);
-        draw_text("SCENE", 16.0, 43.0, 9.0, muted);
+        // All interface geometry is drawn in logical desktop coordinates then scaled.
+        draw_rectangle(0.0, 0.0, w*s, 68.0*s, header);
+        draw_rectangle(0.0, 0.0, w*s, 32.0*s, panel_dark);
+        draw_text("MAVERICK-8C", 12.0*s, 21.0*s, 16.0*s, fg);
+        draw_text("File    Edit    Render    Window    Help", 150.0*s, 21.0*s, 13.0*s, muted);
+        draw_text("⚙", (w - 35.0)*s, 22.0*s, 18.0*s, fg);
+        draw_line(0.0, 32.0*s, w*s, 32.0*s, border);
 
-        let mode_x = 136.0;
-        draw_rectangle(mode_x, 10.0, 108.0, 36.0, panel_alt);
-        draw_rectangle(
-            mode_x + if self.edit_mode { 54.0 } else { 2.0 },
-            12.0,
-            52.0,
-            32.0,
-            Color::from_rgba(74, 80, 91, 255),
-        );
-        draw_text("OBJECT", mode_x + 7.0, 32.0, 10.0, if !self.edit_mode { text } else { muted });
-        draw_text("EDIT", mode_x + 68.0, 32.0, 10.0, if self.edit_mode { text } else { muted });
+        let tabs = ["Layout", "Modeling", "Sculpting", "UV Editing", "Shading"];
+        for (i, tab) in tabs.iter().enumerate() {
+            let x = 190.0 + i as f32 * 104.0;
+            if self.active_workspace == i { draw_rectangle(x*s, 36.0*s, 96.0*s, 28.0*s, panel); }
+            draw_text(tab, (x + 10.0)*s, 55.0*s, 12.0*s, if self.active_workspace == i { fg } else { muted });
+        }
+        draw_line(0.0, 68.0*s, w*s, 68.0*s, border);
 
-        let panel_button_x = width - 48.0;
-        draw_rectangle(panel_button_x, 10.0, 36.0, 36.0, panel_alt);
-        draw_rectangle_lines(panel_button_x, 10.0, 36.0, 36.0, 1.0, border);
-        draw_text("≡", panel_button_x + 11.0, 35.0, 21.0, text);
+        // Left toolbar, using familiar Blender-style icon slots and labels.
+        draw_rectangle(8.0*s, 78.0*s, 52.0*s, 224.0*s, panel_dark);
+        let tools = [("↖", "Select"), ("✥", "Move"), ("⟳", "Rotate"), ("□", "Scale")];
+        for (i, (glyph, _)) in tools.iter().enumerate() {
+            let y = 82.0 + i as f32 * 54.0;
+            let active = self.active_tool as usize == i;
+            if active { draw_rectangle(12.0*s, y*s, 44.0*s, 48.0*s, Color::from_rgba(75, 61, 48, 255)); }
+            draw_text(glyph, 24.0*s, (y + 31.0)*s, 22.0*s, if active { accent } else { fg });
+        }
 
-        // Left tool rail.
-        draw_rectangle(12.0, 72.0, 52.0, 216.0, panel);
-        draw_rectangle_lines(12.0, 72.0, 52.0, 216.0, 1.0, border);
-        let tools = [Tool::Select, Tool::Move, Tool::Rotate, Tool::Scale];
-        let glyphs = ["↖", "✥", "⟳", "□"];
-        for (index, tool) in tools.iter().enumerate() {
-            let y = 76.0 + index as f32 * 53.0;
-            let active = self.active_tool == *tool;
-            if active {
-                draw_rectangle(16.0, y, 44.0, 46.0, Color::from_rgba(76, 54, 43, 255));
-                draw_rectangle(16.0, y, 3.0, 46.0, accent);
+        // Viewport header and mode selector.
+        draw_rectangle(68.0*s, 76.0*s, 148.0*s, 34.0*s, panel_dark);
+        draw_text(if self.edit_mode { "Edit Mode  ▾" } else { "Object Mode  ▾" }, 78.0*s, 98.0*s, 13.0*s, fg);
+        draw_text("View   Select   Add   Object", 228.0*s, 98.0*s, 12.0*s, muted);
+        draw_text("Global", 76.0*s, 128.0*s, 10.0*s, muted);
+
+        // Outliner and Properties occupy a docked right column on desktop widths.
+        let side_w = if w >= 900.0 { 250.0 } else { 0.0 };
+        if self.show_outliner && side_w > 0.0 {
+            let x = w - side_w;
+            draw_rectangle(x*s, 76.0*s, side_w*s, 206.0*s, panel_dark);
+            draw_text("OUTLINER", (x + 12.0)*s, 98.0*s, 12.0*s, muted);
+            draw_line(x*s, 108.0*s, w*s, 108.0*s, border);
+            draw_text("▾  Scene Collection", (x + 12.0)*s, 132.0*s, 13.0*s, fg);
+            draw_text("   ◇  Camera", (x + 24.0)*s, 158.0*s, 12.0*s, muted);
+            draw_text("   ◈  Cube", (x + 24.0)*s, 184.0*s, 12.0*s, accent);
+            draw_text("   ◇  Light", (x + 24.0)*s, 210.0*s, 12.0*s, muted);
+        }
+        if self.show_properties && side_w > 0.0 {
+            let x = w - side_w;
+            let y = 290.0;
+            draw_rectangle(x*s, y*s, side_w*s, (h - y - 30.0).max(100.0)*s, panel_dark);
+            draw_text("PROPERTIES", (x + 12.0)*s, (y + 22.0)*s, 12.0*s, muted);
+            let labels = ["Tool", "Render", "Output", "Object", "Modifier", "Material"];
+            for (i, label) in labels.iter().enumerate() {
+                let ty = y + 38.0 + i as f32 * 44.0;
+                if self.selected_property_tab == i { draw_rectangle((x + 8.0)*s, ty*s, 234.0*s, 36.0*s, panel); }
+                draw_text(label, (x + 20.0)*s, (ty + 23.0)*s, 12.0*s, if self.selected_property_tab == i { fg } else { muted });
             }
-            draw_text(glyphs[index], 29.0, y + 25.0, 21.0, if active { accent } else { text });
-            draw_text(tool.shortcut(), 48.0, y + 39.0, 8.0, muted);
+            draw_text("Transform", (x + 12.0)*s, (y + 324.0)*s, 13.0*s, fg);
+            draw_text("Location     X  0.000", (x + 12.0)*s, (y + 352.0)*s, 11.0*s, muted);
+            draw_text("             Y  0.000", (x + 12.0)*s, (y + 374.0)*s, 11.0*s, muted);
+            draw_text("             Z  0.000", (x + 12.0)*s, (y + 396.0)*s, 11.0*s, muted);
         }
 
-        // Scene panel appears only when there is room.
-        if width >= 760.0 && self.show_scene_panel {
-            let x = width - 190.0;
-            draw_rectangle(x, 72.0, 178.0, 172.0, panel);
-            draw_rectangle_lines(x, 72.0, 178.0, 172.0, 1.0, border);
-            draw_text("OUTLINER", x + 12.0, 94.0, 12.0, muted);
-            draw_line(x + 10.0, 104.0, x + 168.0, 104.0, border);
-            draw_text("▾  Collection", x + 12.0, 128.0, 13.0, text);
-            draw_text("   ◇  Camera", x + 20.0, 154.0, 12.0, muted);
-            draw_text("   ◈  Cube", x + 20.0, 180.0, 12.0, accent);
-            draw_text("   ◇  Light", x + 20.0, 206.0, 12.0, muted);
+        // Timeline dock.
+        if self.show_timeline {
+            let timeline_h = 142.0;
+            let y = h - timeline_h - 26.0;
+            draw_rectangle(68.0*s, y*s, (w - 68.0 - side_w)*s, timeline_h*s, panel_dark);
+            draw_rectangle(68.0*s, y*s, (w - 68.0 - side_w)*s, 28.0*s, panel);
+            draw_text("TIMELINE", 80.0*s, (y + 19.0)*s, 11.0*s, muted);
+            draw_text("‹   ▶   ›", 176.0*s, (y + 19.0)*s, 13.0*s, fg);
+            for i in 0..=10 {
+                let x = 88.0 + i as f32 * ((w - 110.0 - side_w).max(100.0) / 10.0);
+                draw_line(x*s, (y + 42.0)*s, x*s, (y + 126.0)*s, Color::from_rgba(67, 70, 77, 255));
+                draw_text(&(i * 10).to_string(), (x + 3.0)*s, (y + 40.0)*s, 9.0*s, muted);
+            }
         }
 
-        // Footer/status bar.
-        draw_rectangle(0.0, height - 34.0, width, 34.0, panel);
-        draw_line(0.0, height - 34.0, width, height - 34.0, border);
-        let mode = if self.edit_mode { "EDIT MODE" } else { "OBJECT MODE" };
-        draw_text(mode, 14.0, height - 13.0, 10.0, accent);
-        draw_text(self.active_tool.label(), 112.0, height - 13.0, 10.0, text);
-        let hint = format!("{}  /  {}", self.active_tool.shortcut(), self.active_tool.label());
-        let hint_width = measure_text(&hint, None, 10, 1.0).width;
-        draw_text(&hint, width - hint_width - 14.0, height - 13.0, 10.0, muted);
+        // Status bar.
+        draw_rectangle(0.0, (h - 24.0)*s, w*s, 24.0*s, panel_dark);
+        draw_text(if self.edit_mode { "EDIT MODE" } else { "OBJECT MODE" }, 10.0*s, (h - 8.0)*s, 10.0*s, accent);
+        draw_text(self.active_tool.label(), 112.0*s, (h - 8.0)*s, 10.0*s, fg);
+        draw_text("Maverick-8C  |  Blender-style workspace", 220.0*s, (h - 8.0)*s, 10.0*s, muted);
+
+        if self.show_display_settings {
+            draw_rectangle(0.0, 0.0, w*s, h*s, Color::from_rgba(0, 0, 0, 145));
+            let x = w - 370.0;
+            let y = 70.0;
+            draw_rectangle(x*s, y*s, 350.0*s, 140.0*s, panel);
+            draw_rectangle_lines(x*s, y*s, 350.0*s, 140.0*s, 1.0*s, border);
+            draw_text("DISPLAY SETTINGS", (x + 14.0)*s, (y + 24.0)*s, 14.0*s, fg);
+            draw_text("UI Scale", (x + 14.0)*s, (y + 58.0)*s, 12.0*s, muted);
+            draw_text("−", (w - 330.0)*s, (y + 57.0)*s, 20.0*s, fg);
+            draw_text(&format!("{:.0}%", self.ui_scale * 100.0), (w - 285.0)*s, (y + 57.0)*s, 13.0*s, fg);
+            draw_text("+", (w - 255.0)*s, (y + 57.0)*s, 20.0*s, fg);
+            draw_text("75%", (w - 325.0)*s, (y + 100.0)*s, 11.0*s, muted);
+            draw_text("100%", (w - 230.0)*s, (y + 100.0)*s, 11.0*s, muted);
+            draw_text("125%", (w - 130.0)*s, (y + 100.0)*s, 11.0*s, muted);
+            draw_text("×", (w - 42.0)*s, (y + 22.0)*s, 18.0*s, fg);
+        }
     }
 }
