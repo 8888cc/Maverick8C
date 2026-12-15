@@ -211,6 +211,10 @@ impl ModelingMesh {
     pub fn scale_by(&mut self, amount: f32) {
         self.scale=(self.scale*amount).clamp(Vec3::splat(0.01),Vec3::splat(100.0));
     }
+
+    pub fn scale_axis(&mut self, axis: usize, amount: f32) {
+        self.scale[axis] = (self.scale[axis] * amount).clamp(0.01, 100.0);
+    }
 }
 
 
