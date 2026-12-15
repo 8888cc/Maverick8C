@@ -77,7 +77,7 @@ impl WorkspaceUi {
         if is_key_pressed(KeyCode::G) { self.active_tool = Tool::Move; }
         if is_key_pressed(KeyCode::R) { self.active_tool = Tool::Rotate; }
         if is_key_pressed(KeyCode::S) { self.active_tool = Tool::Scale; }
-        if is_key_pressed(KeyCode::Tab) { self.edit_mode = !self.edit_mode; }
+        if is_key_pressed(KeyCode::Tab) && !is_key_down(KeyCode::LeftControl) && !is_key_down(KeyCode::RightControl) { self.edit_mode = !self.edit_mode; }
         if is_key_pressed(KeyCode::F5) { self.shading = self.shading.next(); }
         if is_key_pressed(KeyCode::Equal) { self.ui_scale = (self.ui_scale + 0.05).clamp(0.55, 1.6); }
         if is_key_pressed(KeyCode::Minus) { self.ui_scale = (self.ui_scale - 0.05).clamp(0.55, 1.6); }
