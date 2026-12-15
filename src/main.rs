@@ -1,4 +1,3 @@
-use glam::{Vec2, Vec3};
 use macroquad::prelude::*;
 use std::collections::HashMap;
 
