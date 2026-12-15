@@ -527,7 +527,9 @@ async fn main() {
         set_camera(&camera.frame());
         draw_workspace_grid();
 
-        objects[selected_object].draw(workspace_ui.edit_mode);
+        for (index, object) in objects.iter().enumerate() {
+            object.draw(workspace_ui.edit_mode && index == selected_object);
+        }
 
         set_default_camera();
         // WorkspaceUi owns all on-screen chrome; avoid drawing the legacy duplicate HUD.
