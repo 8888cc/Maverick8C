@@ -192,7 +192,8 @@ fn draw_hud(selected: bool) {
 }
 
 fn handle_desktop_input(camera: &mut OrbitCamera, state: &mut InputState, selected: &mut bool) {
-    let mouse = Vec2::from(mouse_position());
+    let (mouse_x, mouse_y) = mouse_position();
+    let mouse = Vec2::new(mouse_x, mouse_y);
     if is_mouse_button_pressed(MouseButton::Left) {
         state.mouse_dragging = true;
         state.previous_mouse = mouse;
@@ -213,6 +214,9 @@ fn handle_desktop_input(camera: &mut OrbitCamera, state: &mut InputState, select
         state.mouse_dragging = false;
     }
 
+    if is_mouse_button_pressed(MouseButton::Right) {
+        state.previous_mouse = mouse;
+    }
     if is_mouse_button_down(MouseButton::Right) {
         let delta = mouse - state.previous_mouse;
         camera.pan(delta);
