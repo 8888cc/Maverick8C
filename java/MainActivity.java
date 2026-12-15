@@ -6,6 +6,7 @@ import maverick.saf.SafBridge;
 
 //% MAIN_ACTIVITY_ON_CREATE
 SafBridge.attach(this);
+SafBridge.initializeNative();
 //% END
 
 //% MAIN_ACTIVITY_ON_ACTIVITY_RESULT
