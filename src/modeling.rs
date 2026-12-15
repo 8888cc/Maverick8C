@@ -87,9 +87,19 @@ impl ModelingMesh {
             let color = if edit_mode && fi==self.selected_face {
                 Color::from_rgba(238,145,73,255)
             } else { Color::from_rgba(112,133,157,255) };
-            for i in 1..points.len()-1 {
-                draw_triangle3D(points[0],points[i],points[i+1],color);
+            let mut vertices = Vec::with_capacity(points.len());
+            for point in &points {
+                vertices.push(Vertex {
+                    position: *point,
+                    uv: Vec2::ZERO,
+                    color: WHITE,
+                });
             }
+            let mut indices = Vec::with_capacity((points.len() - 2) * 3);
+            for i in 1..points.len()-1 {
+                indices.extend_from_slice(&[0u16, i as u16, (i + 1) as u16]);
+            }
+            draw_mesh(&Mesh { vertices, indices, texture: None });
             for i in 0..points.len() {
                 draw_line_3d(points[i],points[(i+1)%points.len()],Color::from_rgba(24,29,36,255));
             }
