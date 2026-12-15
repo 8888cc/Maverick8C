@@ -75,6 +75,10 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 if hasattr(bpy.ops.wm, "obj_import"):
     bpy.ops.wm.obj_import(filepath=obj_path)
 else:
+    try:
+        bpy.ops.preferences.addon_enable(module="io_scene_obj")
+    except Exception:
+        pass
     bpy.ops.import_scene.obj(filepath=obj_path)
 bpy.ops.wm.save_as_mainfile(filepath=blend_path)
 "#;
@@ -86,6 +90,10 @@ obj_path = args[0]
 if hasattr(bpy.ops.wm, "obj_export"):
     bpy.ops.wm.obj_export(filepath=obj_path, export_selected_objects=False)
 else:
+    try:
+        bpy.ops.preferences.addon_enable(module="io_scene_obj")
+    except Exception:
+        pass
     bpy.ops.export_scene.obj(filepath=obj_path, use_selection=False)
 "#;
 
