@@ -450,6 +450,17 @@ async fn main() {
         } else if !ui_consumed_input {
             let modifier_control = is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl);
             let modifier_shift = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
+            if !workspace_ui.edit_mode && modifier_control && modifier_shift && is_key_pressed(KeyCode::V) {
+                push_undo(&mut undo_history, &objects);
+                redo_history.clear();
+                objects[selected_object].toggle_bevel();
+            } else if !workspace_ui.edit_mode && modifier_control && modifier_alt && is_key_pressed(KeyCode::V) {
+                if objects[selected_object].modifiers.iter().any(|modifier| matches!(modifier, modeling::Modifier::Bevel { .. })) {
+                    push_undo(&mut undo_history, &objects);
+                    redo_history.clear();
+                    objects[selected_object].cycle_bevel_segments();
+                }
+            }
             let modifier_alt = is_key_down(KeyCode::LeftAlt) || is_key_down(KeyCode::RightAlt);
             if !workspace_ui.edit_mode && modifier_control && is_key_pressed(KeyCode::B) && objects.len() > 1 {
                 let operand_index = (selected_object + 1) % objects.len();
