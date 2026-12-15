@@ -62,7 +62,7 @@ impl WorkspaceUi {
             let (x, y) = mouse_position();
             press = Some(Vec2::new(x, y));
         } else {
-            for touch in get_touches() {
+            for touch in touches() {
                 if touch.phase == TouchPhase::Started { press = Some(touch.position); break; }
             }
         }
@@ -72,17 +72,23 @@ impl WorkspaceUi {
         let h = screen_height() / self.ui_scale;
 
         if self.show_display_settings {
-                if self.hit(raw, w - 330.0, 90.0, 36.0, 32.0) {
+                if self.hit(raw, w - 350.0, 108.0, 36.0, 32.0) {
                     self.ui_scale = (self.ui_scale - 0.05).clamp(0.55, 1.6);
-                } else if self.hit(raw, w - 285.0, 90.0, 36.0, 32.0) {
+                } else if self.hit(raw, w - 265.0, 108.0, 36.0, 32.0) {
                     self.ui_scale = (self.ui_scale + 0.05).clamp(0.55, 1.6);
-                } else if self.hit(raw, w - 330.0, 140.0, 85.0, 30.0) {
+                } else if self.hit(raw, w - 350.0, 150.0, 70.0, 30.0) {
                     self.ui_scale = 0.75;
-                } else if self.hit(raw, w - 235.0, 140.0, 85.0, 30.0) {
+                } else if self.hit(raw, w - 250.0, 150.0, 70.0, 30.0) {
                     self.ui_scale = 1.0;
-                } else if self.hit(raw, w - 140.0, 140.0, 85.0, 30.0) {
+                } else if self.hit(raw, w - 150.0, 150.0, 70.0, 30.0) {
                     self.ui_scale = 1.25;
-                } else if self.hit(raw, w - 50.0, 14.0, 36.0, 30.0) {
+                } else if !cfg!(target_os = "android") && self.hit(raw, w - 350.0, 220.0, 90.0, 30.0) {
+                    request_new_screen_size(1280.0, 720.0);
+                } else if !cfg!(target_os = "android") && self.hit(raw, w - 250.0, 220.0, 90.0, 30.0) {
+                    request_new_screen_size(1600.0, 900.0);
+                } else if !cfg!(target_os = "android") && self.hit(raw, w - 150.0, 220.0, 90.0, 30.0) {
+                    request_new_screen_size(1920.0, 1080.0);
+                } else if self.hit(raw, w - 50.0, 76.0, 36.0, 30.0) {
                     self.show_display_settings = false;
                 }
                 return true;
@@ -149,7 +155,7 @@ impl WorkspaceUi {
         draw_text("MAVERICK-8C", 12.0*s, 21.0*s, 16.0*s, fg);
         draw_text("File    Edit    Render    Window    Help", 150.0*s, 21.0*s, 13.0*s, muted);
         draw_text("⚙", (w - 35.0)*s, 22.0*s, 18.0*s, fg);
-        draw_line(0.0, 32.0*s, w*s, 32.0*s, border);
+        draw_line(0.0, 32.0*s, w*s, 32.0*s, 1.0*s, border);
 
         let tabs = ["Layout", "Modeling", "Sculpting", "UV Editing", "Shading"];
         for (i, tab) in tabs.iter().enumerate() {
@@ -157,7 +163,7 @@ impl WorkspaceUi {
             if self.active_workspace == i { draw_rectangle(x*s, 36.0*s, 96.0*s, 28.0*s, panel); }
             draw_text(tab, (x + 10.0)*s, 55.0*s, 12.0*s, if self.active_workspace == i { fg } else { muted });
         }
-        draw_line(0.0, 68.0*s, w*s, 68.0*s, border);
+        draw_line(0.0, 68.0*s, w*s, 68.0*s, 1.0*s, border);
 
         // Left toolbar, using familiar Blender-style icon slots and labels.
         draw_rectangle(8.0*s, 78.0*s, 52.0*s, 224.0*s, panel_dark);
@@ -181,7 +187,7 @@ impl WorkspaceUi {
             let x = w - side_w;
             draw_rectangle(x*s, 76.0*s, side_w*s, 206.0*s, panel_dark);
             draw_text("OUTLINER", (x + 12.0)*s, 98.0*s, 12.0*s, muted);
-            draw_line(x*s, 108.0*s, w*s, 108.0*s, border);
+            draw_line(x*s, 108.0*s, w*s, 108.0*s, 1.0*s, border);
             draw_text("▾  Scene Collection", (x + 12.0)*s, 132.0*s, 13.0*s, fg);
             draw_text("   ◇  Camera", (x + 24.0)*s, 158.0*s, 12.0*s, muted);
             draw_text("   ◈  Cube", (x + 24.0)*s, 184.0*s, 12.0*s, accent);
@@ -214,7 +220,7 @@ impl WorkspaceUi {
             draw_text("‹   ▶   ›", 176.0*s, (y + 19.0)*s, 13.0*s, fg);
             for i in 0..=10 {
                 let x = 88.0 + i as f32 * ((w - 110.0 - side_w).max(100.0) / 10.0);
-                draw_line(x*s, (y + 42.0)*s, x*s, (y + 126.0)*s, Color::from_rgba(67, 70, 77, 255));
+                draw_line(x*s, (y + 42.0)*s, x*s, (y + 126.0)*s, 1.0*s, Color::from_rgba(67, 70, 77, 255));
                 draw_text(&(i * 10).to_string(), (x + 3.0)*s, (y + 40.0)*s, 9.0*s, muted);
             }
         }
@@ -229,16 +235,25 @@ impl WorkspaceUi {
             draw_rectangle(0.0, 0.0, w*s, h*s, Color::from_rgba(0, 0, 0, 145));
             let x = w - 370.0;
             let y = 70.0;
-            draw_rectangle(x*s, y*s, 350.0*s, 140.0*s, panel);
-            draw_rectangle_lines(x*s, y*s, 350.0*s, 140.0*s, 1.0*s, border);
+            draw_rectangle(x*s, y*s, 350.0*s, 205.0*s, panel);
+            draw_rectangle_lines(x*s, y*s, 350.0*s, 205.0*s, 1.0*s, border);
             draw_text("DISPLAY SETTINGS", (x + 14.0)*s, (y + 24.0)*s, 14.0*s, fg);
             draw_text("UI Scale", (x + 14.0)*s, (y + 58.0)*s, 12.0*s, muted);
             draw_text("−", (w - 330.0)*s, (y + 57.0)*s, 20.0*s, fg);
             draw_text(&format!("{:.0}%", self.ui_scale * 100.0), (w - 285.0)*s, (y + 57.0)*s, 13.0*s, fg);
             draw_text("+", (w - 255.0)*s, (y + 57.0)*s, 20.0*s, fg);
-            draw_text("75%", (w - 325.0)*s, (y + 100.0)*s, 11.0*s, muted);
+            draw_text("75%", (w - 330.0)*s, (y + 100.0)*s, 11.0*s, muted);
             draw_text("100%", (w - 230.0)*s, (y + 100.0)*s, 11.0*s, muted);
             draw_text("125%", (w - 130.0)*s, (y + 100.0)*s, 11.0*s, muted);
+            draw_text("Window size", (x + 14.0)*s, (y + 145.0)*s, 12.0*s, muted);
+            if cfg!(target_os = "android") {
+                draw_text("Controlled by device display settings", (x + 14.0)*s, (y + 178.0)*s, 10.0*s, muted);
+            } else {
+                for (bx, label) in [(w - 350.0, "1280×720"), (w - 250.0, "1600×900"), (w - 150.0, "1920×1080")] {
+                    draw_rectangle(bx*s, (y + 158.0)*s, 88.0*s, 30.0*s, panel_dark);
+                    draw_text(label, (bx + 7.0)*s, (y + 178.0)*s, 10.0*s, fg);
+                }
+            }
             draw_text("×", (w - 42.0)*s, (y + 22.0)*s, 18.0*s, fg);
         }
     }

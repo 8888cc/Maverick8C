@@ -230,7 +230,7 @@ fn handle_desktop_input(camera: &mut OrbitCamera, state: &mut InputState, select
 }
 
 fn handle_touch_input(camera: &mut OrbitCamera, state: &mut InputState, selected: &mut bool) {
-    let touches = get_touches();
+    let touches = touches();
     let mut current = HashMap::new();
     for touch in &touches {
         current.insert(touch.id, touch.position);
@@ -317,7 +317,7 @@ async fn main() {
         );
 
         set_default_camera();
-        draw_hud(cube_selected);
+        // WorkspaceUi owns all on-screen chrome; avoid drawing the legacy duplicate HUD.
         workspace_ui.draw();
         next_frame().await;
     }
