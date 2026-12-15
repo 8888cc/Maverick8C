@@ -375,7 +375,7 @@ fn handle_touch_input(camera: &mut OrbitCamera, state: &mut InputState, selected
             if !state.touch_moved {
                 if edit_mode {
                     let (origin, direction) = screen_ray(*camera, touch.position);
-                    objects[selected_object].pick_component(origin, direction);
+                    model.pick_component(origin, direction);
                 } else {
                     *selected = ray_hits_default_cube(*camera, touch.position);
                 }
