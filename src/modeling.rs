@@ -452,6 +452,50 @@ impl ModelingMesh {
         }).collect();
     }
 
+    /// Paint the active bone's influence around the nearest surface hit by a viewport ray.
+    /// Existing influences are blended, capped at four, and normalized after every stroke sample.
+    pub fn paint_weight_ray(&mut self, origin: Vec3, direction: Vec3, radius: f32, strength: f32, erase: bool) -> bool {
+        let Some(bone) = self.selected_bone.filter(|&i| i < self.bones.len()) else { return false; };
+        let dir = direction.normalize_or_zero();
+        if dir.length_squared() < 0.5 || self.faces.is_empty() { return false; }
+        let mut nearest = f32::INFINITY;
+        let mut hit = None;
+        for face in &self.faces {
+            if face.len() < 3 { continue; }
+            let a = self.world_vertex(face[0]);
+            for i in 1..face.len()-1 {
+                if let Some(t) = ray_triangle(origin, dir, a, self.world_vertex(face[i]), self.world_vertex(face[i+1])) {
+                    if t > 0.0 && t < nearest { nearest = t; hit = Some(origin + dir * t); }
+                }
+            }
+        }
+        let Some(center) = hit else { return false; };
+        if self.vertex_weights.len() < self.vertices.len() { self.vertex_weights.resize_with(self.vertices.len(), Vec::new); }
+        let radius = radius.clamp(0.03, 5.0);
+        let strength = strength.clamp(0.01, 1.0);
+        let mut changed = false;
+        for index in 0..self.vertices.len() {
+            let distance = self.world_vertex(index).distance(center);
+            if distance > radius { continue; }
+            let falloff = (1.0 - distance / radius).powi(2);
+            let amount = (strength * falloff).clamp(0.0, 1.0);
+            if amount <= 0.001 { continue; }
+            let entries = &mut self.vertex_weights[index];
+            let current = entries.iter().find(|entry| entry.bone == bone).map(|entry| entry.weight).unwrap_or(0.0);
+            let next = if erase { current * (1.0 - amount) } else { current + (1.0 - current) * amount };
+            entries.retain(|entry| entry.bone != bone);
+            if next > 0.001 { entries.push(BoneWeight { bone, weight: next }); }
+            entries.sort_by(|a, b| b.weight.total_cmp(&a.weight));
+            entries.truncate(4);
+            let total: f32 = entries.iter().map(|entry| entry.weight.max(0.0)).sum();
+            if total > 1.0e-6 {
+                for entry in entries.iter_mut() { entry.weight = entry.weight.max(0.0) / total; }
+            }
+            changed = true;
+        }
+        changed
+    }
+
     /// Rotate the selected bone around its local head joint.
     pub fn rotate_selected_bone(&mut self, radians: f32) -> bool {
         let Some(index) = self.selected_bone.filter(|&i| i < self.bones.len()) else { return false; };
@@ -796,7 +840,7 @@ impl ModelingMesh {
         true
     }
 
-    pub fn draw(&self, edit_mode: bool, shading: ViewportShading) {
+    pub fn draw(&self, edit_mode: bool, shading: ViewportShading, weight_paint_mode: bool) {
         for (fi, face) in self.faces.iter().enumerate() {
             if face.len()<3 { continue; }
             let points: Vec<Vec3> = face.iter().map(|&i| self.world_vertex(i)).collect();
@@ -807,6 +851,20 @@ impl ModelingMesh {
             let mut color = if selected {
                 Color::from_rgba(238,145,73,255)
             } else { Color::from_rgba(112,133,157,255) };
+            if weight_paint_mode {
+                let mut influence = 0.0;
+                let mut count = 0.0;
+                if let Some(active) = self.selected_bone {
+                    for &vertex in face {
+                        if let Some(entries) = self.vertex_weights.get(vertex) {
+                            influence += entries.iter().find(|entry| entry.bone == active).map(|entry| entry.weight).unwrap_or(0.0);
+                            count += 1.0;
+                        }
+                    }
+                }
+                let value = if count > 0.0 { (influence / count).clamp(0.0, 1.0) } else { 0.0 };
+                color = Color::new(0.08 + value * 0.92, 0.12 + (1.0 - (value - 0.5).abs() * 2.0).max(0.0) * 0.18, 0.95 - value * 0.88, 1.0);
+            }
             if shading == ViewportShading::MaterialPreview && !selected {
                 let light = vec3(-0.45, 0.82, 0.35).normalize();
                 let illumination = (0.28 + 0.72 * normal.dot(light).max(0.0)).clamp(0.0, 1.0);
