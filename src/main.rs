@@ -5,8 +5,9 @@ mod modeling;
 mod csg;
 mod project;
 mod file_browser;
+use csg::BooleanOperation;
 use ui::{WorkspaceUi, Tool};
-use modeling::ModelingMesh;
+use modeling::{ComponentMode, ModelingMesh};
 
 const PROJECT_PATH: &str = "untitled.mavz";
 
