@@ -2,7 +2,7 @@ use macroquad::prelude::{vec3, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::csg::BooleanOperation;
-use crate::modeling::{Bone, ComponentMode, ModelingMesh, Modifier};
+use crate::modeling::{Bone, BoneWeight, ComponentMode, ModelingMesh, Modifier};
 
 const FORMAT_ID: &str = "MAVERICK-8C-PROJECT";
 const FORMAT_VERSION: u32 = 2;
@@ -33,6 +33,8 @@ struct MeshFile {
     bones: Vec<BoneFile>,
     #[serde(default)]
     selected_bone: Option<usize>,
+    #[serde(default)]
+    vertex_weights: Vec<Vec<WeightFile>>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -41,7 +43,12 @@ struct BoneFile {
     head: [f32; 3],
     tail: [f32; 3],
     parent: Option<usize>,
+    #[serde(default)]
+    pose_rotation: f32,
 }
+
+#[derive(Serialize, Deserialize)]
+struct WeightFile { bone: usize, weight: f32 }
 
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -126,8 +133,10 @@ impl From<&ModelingMesh> for MeshFile {
                 head: vector(bone.head),
                 tail: vector(bone.tail),
                 parent: bone.parent,
+                pose_rotation: bone.pose_rotation,
             }).collect(),
             selected_bone: mesh.selected_bone,
+            vertex_weights: mesh.vertex_weights.iter().map(|entries| entries.iter().map(|entry| WeightFile { bone: entry.bone, weight: entry.weight }).collect()).collect(),
         }
     }
 }
@@ -160,13 +169,23 @@ impl TryFrom<MeshFile> for ModelingMesh {
                 return Err("Project contains an invalid bone parent".into());
             }
         }
+        if file.vertex_weights.len() > file.vertices.len() { return Err("Project has more weight sets than vertices".into()); }
+        for entries in &file.vertex_weights {
+            if entries.len() > 4 { return Err("A vertex may have at most four bone influences".into()); }
+            let total: f32 = entries.iter().map(|entry| entry.weight).sum();
+            if entries.iter().any(|entry| entry.bone >= file.bones.len() || !entry.weight.is_finite() || entry.weight < 0.0 || entry.weight > 1.0) || (!entries.is_empty() && (total - 1.0).abs() > 0.02) {
+                return Err("Project contains invalid or unnormalized bone weights".into());
+            }
+        }
         let selected_bone = file.selected_bone.filter(|index| *index < file.bones.len());
         let bones = file.bones.into_iter().map(|bone| Bone {
             name: bone.name,
             head: point(bone.head),
             tail: point(bone.tail),
             parent: bone.parent,
+            pose_rotation: if bone.pose_rotation.is_finite() { bone.pose_rotation.clamp(-std::f32::consts::PI, std::f32::consts::PI) } else { 0.0 },
         }).collect();
+        let vertex_weights = file.vertex_weights.into_iter().map(|entries| entries.into_iter().map(|entry| BoneWeight { bone: entry.bone, weight: entry.weight }).collect()).collect();
         Ok(Self {
             vertices: file.vertices.into_iter().map(point).collect(),
             faces: file.faces,
@@ -181,6 +200,7 @@ impl TryFrom<MeshFile> for ModelingMesh {
             modifiers,
             bones,
             selected_bone,
+            vertex_weights,
         })
     }
 }
