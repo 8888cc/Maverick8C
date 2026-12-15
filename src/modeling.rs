@@ -1,5 +1,6 @@
 use macroquad::prelude::*;
 use crate::ui::ViewportShading;
+use crate::csg::{self, BooleanOperation};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ComponentMode { Vertex, Edge, Face }
@@ -8,6 +9,7 @@ pub enum ComponentMode { Vertex, Edge, Face }
 pub enum Modifier {
     Mirror { x: bool, y: bool, z: bool },
     Subdivision { levels: u8 },
+    Boolean { operation: BooleanOperation, vertices: Vec<Vec3>, faces: Vec<Vec<usize>> },
 }
 
 impl Modifier {
@@ -15,6 +17,7 @@ impl Modifier {
         match self {
             Self::Mirror { x, y, z } => format!("Mirror [{}{}{}]", if *x {"X"} else {""}, if *y {"Y"} else {""}, if *z {"Z"} else {""}),
             Self::Subdivision { levels } => format!("Subdivision ({} level{})", levels, if *levels == 1 { "" } else { "s" }),
+            Self::Boolean { operation, .. } => format!("Boolean ({})", match operation { BooleanOperation::Union => "Union", BooleanOperation::Difference => "Difference", BooleanOperation::Intersect => "Intersect" }),
         }
     }
 }
@@ -67,6 +70,15 @@ impl ModelingMesh {
                 Modifier::Mirror { x, y, z } => result.apply_mirror(*x, *y, *z),
                 Modifier::Subdivision { levels } => {
                     for _ in 0..(*levels).clamp(1, 3) { result.subdivide_once(); }
+                },
+                Modifier::Boolean { operation, vertices, faces } => {
+                    if let Some((new_vertices, new_faces)) = csg::apply(&result.vertices, &result.faces, vertices, faces, *operation) {
+                        result.vertices = new_vertices;
+                        result.faces = new_faces;
+                        result.selected_face = 0;
+                        result.selected_vertex = None;
+                        result.selected_edge = None;
+                    }
                 }
             }
         }
@@ -88,6 +100,19 @@ impl ModelingMesh {
         } else {
             self.modifiers.push(Modifier::Subdivision { levels: levels.clamp(1, 3) });
         }
+    }
+
+    /// Add a Boolean modifier using the operand's current geometry in this object's local space.
+    pub fn add_boolean_modifier(&mut self, operation: BooleanOperation, operand: &ModelingMesh) {
+        let vertices = operand.vertices.iter().enumerate().map(|(index, _)| {
+            let world = operand.world_vertex(index);
+            let mut local = world - self.location;
+            local = Quat::from_rotation_z(-self.rotation.z) * local;
+            local = Quat::from_rotation_y(-self.rotation.y) * local;
+            local = Quat::from_rotation_x(-self.rotation.x) * local;
+            vec3(local.x / self.scale.x.max(0.0001), local.y / self.scale.y.max(0.0001), local.z / self.scale.z.max(0.0001))
+        }).collect();
+        self.modifiers.push(Modifier::Boolean { operation, vertices, faces: operand.faces.clone() });
     }
 
     fn apply_mirror(&mut self, x: bool, y: bool, z: bool) {
