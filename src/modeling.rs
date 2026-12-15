@@ -1,4 +1,5 @@
 use macroquad::prelude::*;
+use crate::ui::ViewportShading;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ComponentMode { Vertex, Edge, Face }
@@ -149,37 +150,52 @@ impl ModelingMesh {
         true
     }
 
-    pub fn draw(&self, edit_mode: bool) {
+    pub fn draw(&self, edit_mode: bool, shading: ViewportShading) {
         for (fi, face) in self.faces.iter().enumerate() {
             if face.len()<3 { continue; }
             let points: Vec<Vec3> = face.iter().map(|&i| self.world_vertex(i)).collect();
-            let color = if edit_mode && fi==self.selected_face {
-                Color::from_rgba(238,145,73,255)
-            } else { Color::from_rgba(112,133,157,255) };
             let normal = (points[1] - points[0])
                 .cross(points[2] - points[0])
                 .normalize_or_zero();
-            let mut vertices = Vec::with_capacity(points.len());
-            for point in &points {
-                vertices.push(Vertex {
-                    position: *point,
-                    uv: Vec2::ZERO,
-                    color: color.into(),
-                    normal: normal.extend(0.0),
-                });
+            let selected = edit_mode && fi == self.selected_face;
+            let mut color = if selected {
+                Color::from_rgba(238,145,73,255)
+            } else { Color::from_rgba(112,133,157,255) };
+            if shading == ViewportShading::MaterialPreview && !selected {
+                let light = vec3(-0.45, 0.82, 0.35).normalize();
+                let illumination = (0.28 + 0.72 * normal.dot(light).max(0.0)).clamp(0.0, 1.0);
+                color = Color::new(color.r * illumination, color.g * illumination, color.b * illumination, 1.0);
+            } else if shading == ViewportShading::Textured && !selected {
+                let center = points.iter().copied().fold(Vec3::ZERO, |sum, point| sum + point) / points.len() as f32;
+                let checker = (center.x.floor() as i32 + center.y.floor() as i32 + center.z.floor() as i32).rem_euclid(2) == 0;
+                color = if checker { Color::from_rgba(164, 184, 204, 255) } else { Color::from_rgba(83, 105, 132, 255) };
+                let light = vec3(-0.45, 0.82, 0.35).normalize();
+                let illumination = (0.35 + 0.65 * normal.dot(light).max(0.0)).clamp(0.0, 1.0);
+                color = Color::new(color.r * illumination, color.g * illumination, color.b * illumination, 1.0);
             }
-            let mut indices = Vec::with_capacity((points.len() - 2) * 3);
-            for i in 1..points.len()-1 {
-                indices.extend_from_slice(&[0u16, i as u16, (i + 1) as u16]);
+            if shading != ViewportShading::Wireframe {
+                let mut vertices = Vec::with_capacity(points.len());
+                for point in &points {
+                    vertices.push(Vertex {
+                        position: *point,
+                        uv: Vec2::ZERO,
+                        color: color.into(),
+                        normal: normal.extend(0.0),
+                    });
+                }
+                let mut indices = Vec::with_capacity((points.len() - 2) * 3);
+                for i in 1..points.len()-1 {
+                    indices.extend_from_slice(&[0u16, i as u16, (i + 1) as u16]);
+                }
+                draw_mesh(&Mesh { vertices, indices, texture: None });
             }
-            draw_mesh(&Mesh { vertices, indices, texture: None });
             for i in 0..points.len() {
                 let edge = (face[i], face[(i+1)%face.len()]);
                 let selected = self.selected_edge.map_or(false, |e| {
                     (edge.0.min(edge.1), edge.0.max(edge.1)) == e
                 });
                 draw_line_3d(points[i],points[(i+1)%points.len()],
-                    if edit_mode && selected { YELLOW } else { Color::from_rgba(24,29,36,255) });
+                    if edit_mode && selected { YELLOW } else if shading == ViewportShading::Wireframe { Color::from_rgba(205, 215, 226, 255) } else { Color::from_rgba(24,29,36,255) });
             }
         }
         if edit_mode {
