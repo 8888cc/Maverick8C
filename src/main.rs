@@ -404,6 +404,7 @@ async fn main() {
         clear_background(Color::from_rgba(29, 33, 39, 255));
 
         workspace_ui.object_count = objects.len();
+        workspace_ui.modifier_summary = objects.get(selected_object).map(|object| object.modifiers.iter().map(|modifier| modifier.label()).collect()).unwrap_or_default();
         workspace_ui.selected_object = selected_object;
         let ui_consumed_input = workspace_ui.handle_input();
         if workspace_ui.selected_object < objects.len() {
@@ -445,9 +446,25 @@ async fn main() {
             selected_object = selected_object.min(objects.len() - 1);
             cube_selected = true;
         } else if !ui_consumed_input {
-            if is_key_pressed(KeyCode::Key1) { objects[selected_object].component_mode = ComponentMode::Vertex; }
-            if is_key_pressed(KeyCode::Key2) { objects[selected_object].component_mode = ComponentMode::Edge; }
-            if is_key_pressed(KeyCode::Key3) { objects[selected_object].component_mode = ComponentMode::Face; }
+            let modifier_control = is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl);
+            if !workspace_ui.edit_mode && is_key_down(KeyCode::LeftShift) && is_key_pressed(KeyCode::M) {
+                push_undo(&mut undo_history, &objects);
+                redo_history.clear();
+                objects[selected_object].toggle_mirror_x();
+            }
+            if !workspace_ui.edit_mode && modifier_control && is_key_pressed(KeyCode::Key1) {
+                push_undo(&mut undo_history, &objects);
+                redo_history.clear();
+                objects[selected_object].toggle_subdivision(1);
+            }
+            if !workspace_ui.edit_mode && modifier_control && is_key_pressed(KeyCode::Key2) {
+                push_undo(&mut undo_history, &objects);
+                redo_history.clear();
+                objects[selected_object].toggle_subdivision(2);
+            }
+            if is_key_pressed(KeyCode::Key1) && !modifier_control { objects[selected_object].component_mode = ComponentMode::Vertex; }
+            if is_key_pressed(KeyCode::Key2) && !modifier_control { objects[selected_object].component_mode = ComponentMode::Edge; }
+            if is_key_pressed(KeyCode::Key3) && !modifier_control { objects[selected_object].component_mode = ComponentMode::Face; }
             if is_key_pressed(KeyCode::X) { transform_axis = 0; }
             if is_key_pressed(KeyCode::Y) { transform_axis = 1; }
             if is_key_pressed(KeyCode::Z) { transform_axis = 2; }
@@ -527,7 +544,8 @@ async fn main() {
         draw_workspace_grid();
 
         for (index, object) in objects.iter().enumerate() {
-            object.draw(workspace_ui.edit_mode && index == selected_object, workspace_ui.shading);
+            let evaluated = object.evaluated();
+            evaluated.draw(workspace_ui.edit_mode && index == selected_object, workspace_ui.shading);
         }
 
         set_default_camera();
