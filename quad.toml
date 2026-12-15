@@ -1,4 +1,4 @@
-main_activity_inject = "android/MainActivity.java"
+main_activity_inject = "java/MainActivity.java"
 java_files = [
-    "android/SafBridge.java",
+    "java/maverick/saf/SafBridge.java",
 ]
