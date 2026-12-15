@@ -603,7 +603,15 @@ if control_down && shift_down && is_key_pressed(KeyCode::S) {
                 else if is_key_pressed(KeyCode::Key2) { Some(2) }
                 else if is_key_pressed(KeyCode::Key3) { Some(3) }
                 else { None };
-            if let Some(kind) = primitive {
+            let add_armature = is_key_pressed(KeyCode::Key4);
+            if add_armature {
+                push_undo(&mut undo_history, &objects);
+                redo_history.clear();
+                objects[selected_object].add_humanoid_armature();
+                workspace_ui.edit_mode = false;
+                add_menu_open = false;
+                project_status = String::from("Humanoid armature added — bone posing and skinning are next.");
+            } else if let Some(kind) = primitive {
                 push_undo(&mut undo_history, &objects);
                 redo_history.clear();
                 if workspace_ui.edit_mode {
@@ -804,7 +812,7 @@ if control_down && shift_down && is_key_pressed(KeyCode::S) {
         file_browser.draw();
         if add_menu_open {
             let panel_w = 260.0;
-            let panel_h = 154.0;
+            let panel_h = 182.0;
             let x = 24.0;
             let y = 124.0;
             draw_rectangle(x, y, panel_w, panel_h, Color::from_rgba(25, 29, 36, 245));
@@ -813,7 +821,8 @@ if control_down && shift_down && is_key_pressed(KeyCode::S) {
             draw_text("1  Cube", x + 16.0, y + 54.0, 14.0, LIGHTGRAY);
             draw_text("2  Plane", x + 16.0, y + 82.0, 14.0, LIGHTGRAY);
             draw_text("3  UV Sphere", x + 16.0, y + 110.0, 14.0, LIGHTGRAY);
-            draw_text("Esc  Cancel", x + 16.0, y + 138.0, 11.0, GRAY);
+            draw_text("4  Humanoid Armature", x + 16.0, y + 138.0, 14.0, LIGHTGRAY);
+            draw_text("Esc  Cancel", x + 16.0, y + 166.0, 11.0, GRAY);
         }
         if inset_active {
             let panel_w = 310.0;
