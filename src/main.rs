@@ -156,6 +156,60 @@ fn ray_hits_default_cube(camera: OrbitCamera, screen: Vec2) -> bool {
     far >= 0.0
 }
 
+
+fn project_world(camera: OrbitCamera, point: Vec3) -> Option<Vec2> {
+    let forward = (camera.target - camera.position()).normalize();
+    let right = forward.cross(Vec3::Y).normalize();
+    let up = right.cross(forward).normalize();
+    let relative = point - camera.position();
+    let depth = relative.dot(forward);
+    if depth <= 0.05 { return None; }
+    let tangent = (45.0_f32.to_radians() * 0.5).tan();
+    let aspect = screen_width() / screen_height().max(1.0);
+    let nx = relative.dot(right) / (depth * tangent * aspect);
+    let ny = relative.dot(up) / (depth * tangent);
+    Some(vec2((nx + 1.0) * 0.5 * screen_width(), (1.0 - ny) * 0.5 * screen_height()))
+}
+
+fn gizmo_axis_screen(camera: OrbitCamera, origin: Vec3, axis: usize) -> Option<(Vec2, Vec2)> {
+    let start = project_world(camera, origin)?;
+    let mut direction = Vec3::ZERO;
+    direction[axis] = 1.5;
+    let end = project_world(camera, origin + direction)?;
+    Some((start, end))
+}
+
+fn hit_transform_gizmo(camera: OrbitCamera, origin: Vec3, mouse: Vec2) -> Option<(usize, Vec2)> {
+    for axis in 0..3 {
+        if let Some((start, end)) = gizmo_axis_screen(camera, origin, axis) {
+            let segment = end - start;
+            let length_sq = segment.length_squared();
+            if length_sq < 25.0 { continue; }
+            let t = ((mouse - start).dot(segment) / length_sq).clamp(0.0, 1.0);
+            let closest = start + segment * t;
+            if mouse.distance(closest) <= 13.0 && t > 0.12 {
+                return Some((axis, segment.normalize()));
+            }
+        }
+    }
+    None
+}
+
+fn draw_transform_gizmo(camera: OrbitCamera, origin: Vec3) {
+    let colors = [Color::from_rgba(235, 75, 75, 255), Color::from_rgba(90, 210, 120, 255), Color::from_rgba(85, 150, 245, 255)];
+    let labels = ["X", "Y", "Z"];
+    if let Some(center) = project_world(camera, origin) {
+        draw_circle(center.x, center.y, 4.5, WHITE);
+        for axis in 0..3 {
+            if let Some((start, end)) = gizmo_axis_screen(camera, origin, axis) {
+                draw_line(start.x, start.y, end.x, end.y, 4.0, colors[axis]);
+                draw_circle(end.x, end.y, 6.0, colors[axis]);
+                draw_text(labels[axis], end.x + 7.0, end.y - 7.0, 16.0, colors[axis]);
+            }
+        }
+    }
+}
+
 fn draw_hud(selected: bool) {
     let panel = Color::from_rgba(20, 23, 28, 235);
     draw_rectangle(12.0, 12.0, 188.0, 58.0, panel);
@@ -301,6 +355,7 @@ async fn main() {
     let mut workspace_ui = WorkspaceUi::default();
     let mut model = ModelingMesh::default();
     let mut transform_axis = 0usize;
+    let mut gizmo_drag: Option<(usize, Vec2, Vec2)> = None;
 
     loop {
         clear_background(Color::from_rgba(29, 33, 39, 255));
@@ -331,7 +386,32 @@ async fn main() {
             if cfg!(target_os = "android") {
                 handle_touch_input(&mut camera, &mut input, &mut cube_selected, workspace_ui.edit_mode, &mut model);
             } else {
-                handle_desktop_input(&mut camera, &mut input, &mut cube_selected, workspace_ui.edit_mode, &mut model);
+                let (mx, my) = mouse_position();
+                let mouse = vec2(mx, my);
+                if is_mouse_button_pressed(MouseButton::Left) && !workspace_ui.edit_mode && cube_selected {
+                    if let Some((axis, screen_axis)) = hit_transform_gizmo(camera, model.location, mouse) {
+                        gizmo_drag = Some((axis, mouse, screen_axis));
+                    }
+                }
+                if let Some((axis, previous, screen_axis)) = gizmo_drag {
+                    if is_mouse_button_down(MouseButton::Left) {
+                        let delta = mouse - previous;
+                        let pixels = delta.dot(screen_axis);
+                        let amount = pixels / 90.0;
+                        match workspace_ui.active_tool {
+                            Tool::Move => model.translate(axis, amount),
+                            Tool::Rotate => model.rotate(axis, amount * 0.035),
+                            Tool::Scale => model.scale_axis(axis, (1.0 + amount * 0.01).clamp(0.5, 1.5)),
+                            Tool::Select => {}
+                        }
+                        gizmo_drag = Some((axis, mouse, screen_axis));
+                    }
+                    if is_mouse_button_released(MouseButton::Left) {
+                        gizmo_drag = None;
+                    }
+                } else {
+                    handle_desktop_input(&mut camera, &mut input, &mut cube_selected, workspace_ui.edit_mode, &mut model);
+                }
             }
         }
 
@@ -343,6 +423,9 @@ async fn main() {
         set_default_camera();
         // WorkspaceUi owns all on-screen chrome; avoid drawing the legacy duplicate HUD.
         workspace_ui.draw();
+        if cube_selected && !workspace_ui.edit_mode && workspace_ui.active_tool != Tool::Select {
+            draw_transform_gizmo(camera, model.location);
+        }
         next_frame().await;
     }
 }
