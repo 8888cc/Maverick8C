@@ -3,6 +3,7 @@ use macroquad::prelude::*;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ComponentMode { Vertex, Edge, Face }
 
+#[derive(Clone)]
 pub struct ModelingMesh {
     pub vertices: Vec<Vec3>,
     pub faces: Vec<Vec<usize>>,
