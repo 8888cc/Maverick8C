@@ -25,7 +25,11 @@ public final class SafBridge {
     private static Activity activity;
     private static boolean requestPending;
 
-    private SafBridge() {}
+    public SafBridge() {}
+
+    public static native void nativeInit();
+
+    public static void initializeNative() { nativeInit(); }
 
     public static void attach(Activity host) {
         activity = host;
@@ -35,7 +39,7 @@ public final class SafBridge {
         return requestPending;
     }
 
-    public static boolean openDocument() {
+    public boolean openDocument() {
         if (!beginRequest()) return false;
 
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -58,7 +62,7 @@ public final class SafBridge {
         }
     }
 
-    public static boolean createDocument(String fileName, String mimeType) {
+    public boolean createDocument(String fileName, String mimeType) {
         if (!beginRequest()) return false;
 
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);

@@ -5,6 +5,7 @@ mod modeling;
 mod csg;
 mod project;
 mod file_browser;
+mod android_saf;
 mod stl;
 mod ply;
 use csg::BooleanOperation;
@@ -421,9 +422,24 @@ async fn main() {
         workspace_ui.selected_object = selected_object;
         let control_for_file = is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl);
         if !file_browser.active && control_for_file && is_key_pressed(KeyCode::I) {
-            file_browser.open(file_browser::BrowserMode::Import);
+            if cfg!(target_os = "android") {
+                if !android_saf::open_document() { project_status = String::from("Android document picker is unavailable."); }
+            } else {
+                file_browser.open(file_browser::BrowserMode::Import);
+            }
         } else if !file_browser.active && control_for_file && is_key_pressed(KeyCode::E) {
-            file_browser.open(file_browser::BrowserMode::Export);
+            if cfg!(target_os = "android") {
+                match file_browser::export_mesh_bytes(&objects, "model.obj") {
+                    Ok(bytes) => {
+                        if !android_saf::create_document(bytes, "model.obj", "application/octet-stream") {
+                            project_status = String::from("Android export picker is unavailable.");
+                        }
+                    }
+                    Err(error) => project_status = error,
+                }
+            } else {
+                file_browser.open(file_browser::BrowserMode::Export);
+            }
         }
         let mut ui_consumed_input = if file_browser.active {
             file_browser.handle_input(&mut objects, &mut selected_object)
@@ -431,8 +447,49 @@ async fn main() {
             workspace_ui.handle_input()
         };
         if let Some(request) = workspace_ui.file_request.take() {
-            file_browser.open(if request == 1 { file_browser::BrowserMode::Import } else { file_browser::BrowserMode::Export });
+            if cfg!(target_os = "android") {
+                if request == 1 {
+                    if !android_saf::open_document() { project_status = String::from("Android document picker is unavailable."); }
+                } else {
+                    match file_browser::export_mesh_bytes(&objects, "model.obj") {
+                        Ok(bytes) => {
+                            if !android_saf::create_document(bytes, "model.obj", "application/octet-stream") {
+                                project_status = String::from("Android export picker is unavailable.");
+                            }
+                        }
+                        Err(error) => project_status = error,
+                    }
+                }
+            } else {
+                file_browser.open(if request == 1 { file_browser::BrowserMode::Import } else { file_browser::BrowserMode::Export });
+            }
             ui_consumed_input = true;
+        }
+
+        if cfg!(target_os = "android") {
+            if let Some(result) = android_saf::take_import_result() {
+                match result {
+                    Ok((bytes, display_name)) => match file_browser::import_mesh_bytes(&bytes, &display_name) {
+                        Ok(mut imported) if !imported.is_empty() => {
+                            let count = imported.len();
+                            objects.append(&mut imported);
+                            selected_object = objects.len().saturating_sub(count);
+                            workspace_ui.selected_object = selected_object;
+                            cube_selected = true;
+                            project_status = format!("Imported {} mesh object(s) from {}", count, display_name);
+                        }
+                        Ok(_) => project_status = String::from("The selected file contains no mesh objects."),
+                        Err(error) => project_status = error,
+                    },
+                    Err(error) => project_status = format!("Import failed: {}", error),
+                }
+            }
+            if let Some(result) = android_saf::take_export_result() {
+                project_status = match result {
+                    Ok(name) => format!("Exported {}", name),
+                    Err(error) => format!("Export failed: {}", error),
+                };
+            }
         }
         if workspace_ui.selected_object < objects.len() && !file_browser.active {
             selected_object = workspace_ui.selected_object;
