@@ -210,6 +210,40 @@ fn draw_transform_gizmo(camera: OrbitCamera, origin: Vec3) {
     }
 }
 
+fn append_numeric_input(input: &mut String) {
+    let keys = [
+        (KeyCode::Key0, '0'), (KeyCode::Key1, '1'), (KeyCode::Key2, '2'),
+        (KeyCode::Key3, '3'), (KeyCode::Key4, '4'), (KeyCode::Key5, '5'),
+        (KeyCode::Key6, '6'), (KeyCode::Key7, '7'), (KeyCode::Key8, '8'),
+        (KeyCode::Key9, '9'),
+    ];
+    for (key, character) in keys {
+        if is_key_pressed(key) && input.len() < 16 { input.push(character); }
+    }
+    if is_key_pressed(KeyCode::Period) && !input.contains('.') && input.len() < 16 {
+        input.push('.');
+    }
+    if is_key_pressed(KeyCode::Minus) && input.is_empty() { input.push('-'); }
+    if is_key_pressed(KeyCode::Backspace) { input.pop(); }
+}
+
+fn draw_numeric_entry(input: &str, axis: usize, tool: Tool) {
+    let axis_name = ["X", "Y", "Z"][axis];
+    let operation = match tool {
+        Tool::Move => "Move",
+        Tool::Rotate => "Rotate (degrees)",
+        Tool::Scale => "Scale",
+        Tool::Select => "Transform",
+    };
+    let width = 270.0;
+    let x = (screen_width() - width) * 0.5;
+    let y = screen_height() - 92.0;
+    draw_rectangle(x, y, width, 54.0, Color::from_rgba(25, 28, 34, 245));
+    draw_rectangle_lines(x, y, width, 54.0, 1.5, Color::from_rgba(224, 139, 78, 255));
+    draw_text(&format!("{}  |  {} axis", operation, axis_name), x + 12.0, y + 19.0, 13.0, LIGHTGRAY);
+    draw_text(&format!("{}_", input), x + 12.0, y + 42.0, 17.0, WHITE);
+}
+
 fn draw_hud(selected: bool) {
     let panel = Color::from_rgba(20, 23, 28, 235);
     draw_rectangle(12.0, 12.0, 188.0, 58.0, panel);
@@ -355,6 +389,7 @@ async fn main() {
     let mut workspace_ui = WorkspaceUi::default();
     let mut model = ModelingMesh::default();
     let mut transform_axis = 0usize;
+    let mut numeric_entry = String::new();
     let mut gizmo_drag: Option<(usize, Vec2, Vec2)> = None;
 
     loop {
@@ -368,6 +403,23 @@ async fn main() {
             if is_key_pressed(KeyCode::X) { transform_axis = 0; }
             if is_key_pressed(KeyCode::Y) { transform_axis = 1; }
             if is_key_pressed(KeyCode::Z) { transform_axis = 2; }
+            if !workspace_ui.edit_mode && cube_selected {
+                append_numeric_input(&mut numeric_entry);
+                if is_key_pressed(KeyCode::Enter) && !numeric_entry.is_empty() {
+                    if let Ok(value) = numeric_entry.parse::<f32>() {
+                        if value.is_finite() {
+                            match workspace_ui.active_tool {
+                                Tool::Move => model.translate(transform_axis, value),
+                                Tool::Rotate => model.rotate(transform_axis, value.to_radians()),
+                                Tool::Scale => model.scale_axis(transform_axis, value),
+                                Tool::Select => {}
+                            }
+                        }
+                    }
+                    numeric_entry.clear();
+                }
+                if is_key_pressed(KeyCode::Escape) { numeric_entry.clear(); }
+            }
             if workspace_ui.edit_mode && is_key_pressed(KeyCode::E) {
                 model.extrude_selected_face(1.0);
             }
@@ -425,6 +477,9 @@ async fn main() {
         workspace_ui.draw();
         if cube_selected && !workspace_ui.edit_mode && workspace_ui.active_tool != Tool::Select {
             draw_transform_gizmo(camera, model.location);
+        }
+        if !numeric_entry.is_empty() {
+            draw_numeric_entry(&numeric_entry, transform_axis, workspace_ui.active_tool);
         }
         next_frame().await;
     }
