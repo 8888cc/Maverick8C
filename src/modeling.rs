@@ -127,13 +127,12 @@ fn add_vertex_ref(vertices: &mut Vec<Vec3>, point: Vec3) -> usize {\n    let ind
         let width = width.max(0.0001);
         let mut vertices = Vec::<Vec3>::new();
         let mut faces = Vec::<Vec<usize>>::new();
-        let mut face_edge_points = Vec::<Vec<(usize, usize)>>::with_capacity(self.faces.len());
         let mut edge_owners = std::collections::HashMap::<(usize, usize), Vec<(usize, usize, usize)>>::new();
         let mut corner_points = std::collections::HashMap::<usize, Vec<Vec3>>::new();
 
         for (face_index, face) in self.faces.iter().enumerate() {
             if face.len() < 3 { continue; }
-            let mut edge_points = Vec::with_capacity(face.len());
+            let face_center = face.iter().fold(Vec3::ZERO, |sum, &index| sum + self.vertices[index]) / face.len() as f32;
             let mut inset_face = Vec::with_capacity(face.len() * 2);
             for i in 0..face.len() {
                 let a = face[i];
@@ -143,20 +142,20 @@ fn add_vertex_ref(vertices: &mut Vec<Vec3>, point: Vec3) -> usize {\n    let ind
                 let length = pa.distance(pb);
                 if length <= 1.0e-6 { continue; }
                 let d = width.min(length * 0.45);
-                let near_a = pa.lerp(pb, d / length);
-                let near_b = pb.lerp(pa, d / length);
+                let edge_mid = (pa + pb) * 0.5;
+                let inward = (face_center - edge_mid).normalize_or_zero();
+                let near_a = pa.lerp(pb, d / length) + inward * d;
+                let near_b = pb.lerp(pa, d / length) + inward * d;
                 let ia = vertices.len(); vertices.push(near_a);
                 let ib = vertices.len(); vertices.push(near_b);
                 inset_face.push(ia); inset_face.push(ib);
-                edge_points.push((ia, ib));
                 let key = (a.min(b), a.max(b));
-                let (at_min, at_max) = if a < b { (near_a, near_b) } else { (near_b, near_a) };
-                edge_owners.entry(key).or_default().push((face_index, add_vertex_ref(&mut vertices, at_min), add_vertex_ref(&mut vertices, at_max)));
+                let (at_min, at_max) = if a < b { (ia, ib) } else { (ib, ia) };
+                edge_owners.entry(key).or_default().push((face_index, at_min, at_max));
                 corner_points.entry(a).or_default().push(near_a);
                 corner_points.entry(b).or_default().push(near_b);
             }
             if inset_face.len() >= 3 { faces.push(inset_face); }
-            face_edge_points.push(edge_points);
         }
 
         // Bridge the two face-side cuts of every manifold edge. Extra segments
