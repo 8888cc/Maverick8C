@@ -296,7 +296,7 @@ fn handle_desktop_input(camera: &mut OrbitCamera, state: &mut InputState, select
     if is_mouse_button_pressed(MouseButton::Left) {
         state.mouse_dragging = true;
         state.previous_mouse = mouse;
-        if edit_mode { let (origin, direction) = screen_ray(*camera, mouse); objects[selected_object].pick_component(origin, direction); }
+        if edit_mode { let (origin, direction) = screen_ray(*camera, mouse); model.pick_component(origin, direction); }
         if ray_hits_default_cube(*camera, mouse) {
             *selected = true;
         } else {
