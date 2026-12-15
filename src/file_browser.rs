@@ -84,7 +84,7 @@ impl FileBrowser {
         if is_key_pressed(KeyCode::Up) { self.selected = Some(self.selected.unwrap_or(0).saturating_sub(1)); }
         if is_key_pressed(KeyCode::Down) { self.selected = Some((self.selected.unwrap_or(0) + 1).min(self.entries.len().saturating_sub(1))); }
         if let Some(ch) = macroquad::input::get_char_pressed() {
-            if self.mode == BrowserMode::Export && !ch.is_control() && self.filename.len() < 96 { self.filename.push(ch); }
+            if self.mode == BrowserMode::Export && (ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | '.' | ' ')) && self.filename.len() < 96 { self.filename.push(ch); }
         }
 
         let mut click = None;
@@ -143,7 +143,7 @@ impl FileBrowser {
         draw_text("OBJ mesh files  |  Directories", x + 18.0, y + 52.0, 12.0, GRAY);
         draw_text("↑ Parent", x + 18.0, y + 78.0, 13.0, accent);
         let path = self.directory.to_string_lossy();
-        let shown_path = if path.len() > 70 { format!("…{}", &path[path.len()-67..]) } else { path.to_string() };
+        let shown_path = if path.chars().count() > 70 { format!("…{}", path.chars().rev().take(67).collect::<String>().chars().rev().collect::<String>()) } else { path.to_string() };
         draw_text(&shown_path, x + 105.0, y + 78.0, 12.0, LIGHTGRAY);
         let visible = ((ph - 190.0) / 30.0).max(1.0) as usize;
         for (visible_index, entry) in self.entries.iter().skip(self.scroll).take(visible).enumerate() {
