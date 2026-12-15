@@ -122,10 +122,16 @@ fn add_vertex_ref(vertices: &mut Vec<Vec3>, point: Vec3) -> usize {\n    let ind
         }
     }
 
+    pub fn adjust_bevel_width(&mut self, delta: f32) {
+        if let Some(Modifier::Bevel { width, .. }) = self.modifiers.iter_mut().find(|m| matches!(m, Modifier::Bevel { .. })) {
+            *width = (*width + delta).clamp(0.001, 0.49);
+        }
+    }
+
     pub fn cycle_bevel_segments(&mut self) {
         if let Some(Modifier::Bevel { width, segments }) = self.modifiers.iter_mut().find(|m| matches!(m, Modifier::Bevel { .. })) {
             *segments = if *segments >= 6 { 1 } else { *segments + 1 };
-            *width = width.clamp(0.001, 0.49);
+            *width = (*width).clamp(0.001, 0.49);
         }
     }
 
@@ -169,6 +175,7 @@ fn add_vertex_ref(vertices: &mut Vec<Vec3>, point: Vec3) -> usize {\n    let ind
         // provide a controllable rounded bevel profile.
         for (key, owners) in &edge_owners {
             if owners.len() != 2 { continue; }
+            if owners[0].2.dot(owners[1].2) > 0.999 { continue; }
             let (a0, b0, inward0) = owners[0];
             let (a1, b1, inward1) = owners[1];
             let count = segments.clamp(1, 8) as usize;
