@@ -1,5 +1,7 @@
 use macroquad::prelude::*;
 use std::collections::HashMap;
+mod ui;
+use ui::WorkspaceUi;
 
 const CUBE_HALF: f32 = 1.0;
 const GRID_EXTENT: i32 = 20;
@@ -285,14 +287,18 @@ async fn main() {
     let mut camera = OrbitCamera::default();
     let mut input = InputState::default();
     let mut cube_selected = false;
+    let mut workspace_ui = WorkspaceUi::default();
 
     loop {
         clear_background(Color::from_rgba(29, 33, 39, 255));
 
-        if cfg!(target_os = "android") {
-            handle_touch_input(&mut camera, &mut input, &mut cube_selected);
-        } else {
-            handle_desktop_input(&mut camera, &mut input, &mut cube_selected);
+        let ui_consumed_input = workspace_ui.handle_input();
+        if !ui_consumed_input {
+            if cfg!(target_os = "android") {
+                handle_touch_input(&mut camera, &mut input, &mut cube_selected);
+            } else {
+                handle_desktop_input(&mut camera, &mut input, &mut cube_selected);
+            }
         }
 
         set_camera(&camera.frame());
@@ -312,6 +318,7 @@ async fn main() {
 
         set_default_camera();
         draw_hud(cube_selected);
+        workspace_ui.draw();
         next_frame().await;
     }
 }
