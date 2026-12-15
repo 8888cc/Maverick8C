@@ -317,7 +317,7 @@ async fn main() {
         );
 
         set_default_camera();
-        draw_hud(cube_selected);
+        // WorkspaceUi owns all on-screen chrome; avoid drawing the legacy duplicate HUD.
         workspace_ui.draw();
         next_frame().await;
     }
