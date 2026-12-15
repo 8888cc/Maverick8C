@@ -6,7 +6,7 @@ description = "A mobile-first 3D modeling application built with Rust."
 license = "MIT"
 
 [dependencies]
-macroquad = "0.4.14"
+macroquad = "0.4.14"\nserde = { version = "1.0", features = ["derive"] }\nserde_json = "1.0"
 
 [profile.release]
 opt-level = 3
