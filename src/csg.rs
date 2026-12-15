@@ -83,9 +83,14 @@ impl Node {
     }
     fn clip_polygons(&self, polygons: Vec<Polygon>) -> Vec<Polygon> {
         let Some(plane) = self.plane else { return polygons; };
+        let mut coplanar_front = Vec::new(); let mut coplanar_back = Vec::new();
         let mut front = Vec::new(); let mut back = Vec::new();
-        for p in polygons { plane.split(p, &mut front, &mut back, &mut front, &mut back); }
+        for p in polygons { plane.split(p, &mut coplanar_front, &mut coplanar_back, &mut front, &mut back); }
+        coplanar_front.extend(front);
+        let mut front = coplanar_front;
         if let Some(n) = &self.front { front = n.clip_polygons(front); }
+        coplanar_back.extend(back);
+        let mut back = coplanar_back;
         if let Some(n) = &self.back { back = n.clip_polygons(back); } else { back.clear(); }
         front.extend(back); front
     }
@@ -98,8 +103,11 @@ impl Node {
         if polygons.is_empty() { return; }
         if self.plane.is_none() { self.plane = Some(polygons[0].plane); }
         let plane = self.plane.unwrap();
+        let mut coplanar_front = Vec::new(); let mut coplanar_back = Vec::new();
         let mut front = Vec::new(); let mut back = Vec::new();
-        for p in polygons { plane.split(p, &mut self.polygons, &mut self.polygons, &mut front, &mut back); }
+        for p in polygons { plane.split(p, &mut coplanar_front, &mut coplanar_back, &mut front, &mut back); }
+        self.polygons.extend(coplanar_front);
+        self.polygons.extend(coplanar_back);
         if !front.is_empty() { self.front.get_or_insert_with(|| Box::new(Node::new())).build(front); }
         if !back.is_empty() { self.back.get_or_insert_with(|| Box::new(Node::new())).build(back); }
     }
