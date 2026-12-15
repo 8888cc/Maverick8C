@@ -63,7 +63,7 @@ impl Default for ModelingMesh {
     }
 }
 
-fn add_vertex_ref(vertices: &mut Vec<Vec3>, point: Vec3) -> usize {\n    let index = vertices.len();\n    vertices.push(point);\n    index\n}\n\nimpl ModelingMesh {
+impl ModelingMesh {
     /// Evaluate the non-destructive modifier stack into a renderable mesh copy.
     pub fn evaluated(&self) -> Self {
         let mut result = self.clone();
