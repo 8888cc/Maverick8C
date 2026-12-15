@@ -39,7 +39,7 @@ impl FileBrowser {
         if let Ok(read) = fs::read_dir(&self.directory) {
             for entry in read.flatten() {
                 let path = entry.path();
-                if path.is_dir() || path.extension().and_then(|s| s.to_str()).is_some_and(|s| s.eq_ignore_ascii_case("obj")) {
+                if path.is_dir() || path.extension().and_then(|s| s.to_str()).is_some_and(|s| (s.eq_ignore_ascii_case("obj") || s.eq_ignore_ascii_case("stl"))) {
                     self.entries.push(path);
                 }
             }
@@ -58,7 +58,7 @@ impl FileBrowser {
             if let Some(path) = self.selected_path() {
                 if path.is_dir() { self.directory = path; self.scroll = 0; self.refresh(); }
                 else if self.mode == BrowserMode::Import {
-                    match import_obj(&path) {
+                    match import_mesh(&path) {
                         Ok(mut imported) => {
                             if imported.is_empty() { self.status = String::from("No mesh objects found."); }
                             else {
@@ -75,7 +75,7 @@ impl FileBrowser {
                     self.filename = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
                 }
             } else if self.mode == BrowserMode::Export {
-                match export_obj(objects, &self.directory.join(&self.filename)) {
+                match export_mesh(objects, &self.directory.join(&self.filename)) {
                     Ok(()) => { self.status = format!("Exported {}", self.filename); self.active = false; }
                     Err(error) => self.status = error,
                 }
@@ -140,7 +140,7 @@ impl FileBrowser {
         draw_rectangle(x, y, pw, ph, bg);
         draw_rectangle_lines(x, y, pw, ph, 2.0, accent);
         draw_text(if self.mode == BrowserMode::Import { "IMPORT MODEL" } else { "EXPORT MODEL" }, x + 18.0, y + 28.0, 20.0, WHITE);
-        draw_text("OBJ mesh files  |  Directories", x + 18.0, y + 52.0, 12.0, GRAY);
+        draw_text("OBJ and STL mesh files  |  Directories", x + 18.0, y + 52.0, 12.0, GRAY);
         draw_text("↑ Parent", x + 18.0, y + 78.0, 13.0, accent);
         let path = self.directory.to_string_lossy();
         let shown_path = if path.chars().count() > 70 { format!("…{}", path.chars().rev().take(67).collect::<String>().chars().rev().collect::<String>()) } else { path.to_string() };
@@ -156,9 +156,9 @@ impl FileBrowser {
         }
         if self.mode == BrowserMode::Export {
             draw_rectangle(x + 12.0, y + ph - 72.0, pw - 174.0, 42.0, panel);
-            draw_text(&format!("{}.obj", self.filename.trim_end_matches(".obj")), x + 22.0, y + ph - 45.0, 13.0, WHITE);
+            draw_text(&self.filename, x + 22.0, y + ph - 45.0, 13.0, WHITE);
             draw_rectangle(x + pw - 150.0, y + ph - 72.0, 138.0, 42.0, accent);
-            draw_text("EXPORT OBJ", x + pw - 132.0, y + ph - 45.0, 14.0, WHITE);
+            draw_text("EXPORT MESH", x + pw - 132.0, y + ph - 45.0, 14.0, WHITE);
         }
         draw_text("Tap a folder to open • Tap a file twice to select/import • Enter confirms • Esc closes", x + 18.0, y + ph - 16.0, 10.0, GRAY);
         if !self.status.is_empty() { draw_text(&self.status, x + 18.0, y + ph - 88.0, 11.0, YELLOW); }
@@ -226,4 +226,20 @@ fn import_obj(path: &Path) -> Result<Vec<ModelingMesh>, String> {
         return Err(String::from("OBJ contains vertices but no polygon faces."));
     }
     Ok(meshes)
+}
+
+fn import_mesh(path: &Path) -> Result<Vec<ModelingMesh>, String> {
+    match path.extension().and_then(|value| value.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
+        "obj" => import_obj(path),
+        "stl" => crate::stl::import_stl(path),
+        _ => Err(String::from("Unsupported mesh format. Choose OBJ or STL.")),
+    }
+}
+
+fn export_mesh(objects: &[ModelingMesh], path: &Path) -> Result<(), String> {
+    match path.extension().and_then(|value| value.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
+        "stl" => crate::stl::export_stl(objects, path),
+        "obj" | "" => export_obj(objects, path),
+        _ => Err(String::from("Unsupported export format. Use .obj or .stl.")),
+    }
 }
