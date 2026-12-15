@@ -92,7 +92,7 @@ impl ModelingMesh {
                 vertices.push(Vertex {
                     position: *point,
                     uv: Vec2::ZERO,
-                    color: WHITE,
+                    color,
                 });
             }
             let mut indices = Vec::with_capacity((points.len() - 2) * 3);
