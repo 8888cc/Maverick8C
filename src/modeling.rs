@@ -432,6 +432,37 @@ impl ModelingMesh {
         self.faces.push(cap);
     }
 
+    /// Inset the selected polygon by moving a new inner loop toward its centroid.
+    /// The original boundary is retained and connected to the inset loop with side faces.
+    pub fn inset_selected_face(&mut self, amount: f32) {
+        if self.faces.is_empty() { return; }
+        let face_index = self.selected_face.min(self.faces.len() - 1);
+        let outer = self.faces[face_index].clone();
+        if outer.len() < 3 { return; }
+
+        let center = outer.iter().fold(Vec3::ZERO, |sum, &index| sum + self.vertices[index])
+            / outer.len() as f32;
+        let factor = amount.clamp(0.01, 0.95);
+        let inner: Vec<usize> = outer.iter().map(|&index| {
+            let point = self.vertices[index].lerp(center, factor);
+            let new_index = self.vertices.len();
+            self.vertices.push(point);
+            new_index
+        }).collect();
+
+        self.faces.remove(face_index);
+        for i in 0..outer.len() {
+            let next = (i + 1) % outer.len();
+            self.faces.push(vec![outer[i], outer[next], inner[next], inner[i]]);
+        }
+        self.selected_face = self.faces.len();
+        self.faces.push(inner);
+        self.selected_vertex = None;
+        self.selected_edge = None;
+        self.component_mode = ComponentMode::Face;
+        self.edit_selection = true;
+    }
+
     pub fn cycle_face(&mut self) {
         if !self.faces.is_empty() { self.selected_face=(self.selected_face+1)%self.faces.len(); }
     }
