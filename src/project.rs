@@ -2,7 +2,7 @@ use macroquad::prelude::{vec3, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::csg::BooleanOperation;
-use crate::modeling::{Bone, ComponentMode, ModelingMesh, Modifier};
+use crate::modeling::{Bone, BoneWeight, ComponentMode, ModelingMesh, Modifier};
 
 const FORMAT_ID: &str = "MAVERICK-8C-PROJECT";
 const FORMAT_VERSION: u32 = 2;
@@ -33,6 +33,8 @@ struct MeshFile {
     bones: Vec<BoneFile>,
     #[serde(default)]
     selected_bone: Option<usize>,
+    #[serde(default)]
+    vertex_weights: Vec<Vec<WeightFile>>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -41,7 +43,12 @@ struct BoneFile {
     head: [f32; 3],
     tail: [f32; 3],
     parent: Option<usize>,
+    #[serde(default)]
+    pose_rotation: f32,
 }
+
+#[derive(Serialize, Deserialize)]
+struct WeightFile { bone: usize, weight: f32 }
 
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -126,8 +133,10 @@ impl From<&ModelingMesh> for MeshFile {
                 head: vector(bone.head),
                 tail: vector(bone.tail),
                 parent: bone.parent,
+                pose_rotation: bone.pose_rotation,
             }).collect(),
             selected_bone: mesh.selected_bone,
+            vertex_weights: mesh.vertex_weights.iter().map(|entries| entries.iter().map(|entry| WeightFile { bone: entry.bone, weight: entry.weight }).collect()).collect(),
         }
     }
 }
@@ -160,13 +169,23 @@ impl TryFrom<MeshFile> for ModelingMesh {
                 return Err("Project contains an invalid bone parent".into());
             }
         }
+        if file.vertex_weights.len() > file.vertices.len() { return Err("Project has more weight sets than vertices".into()); }
+        for entries in &file.vertex_weights {
+            if entries.len() > 4 { return Err("A vertex may have at most four bone influences".into()); }
+            let total: f32 = entries.iter().map(|entry| entry.weight).sum();
+            if entries.iter().any(|entry| entry.bone >= file.bones.len() || !entry.weight.is_finite() || entry.weight < 0.0 || entry.weight > 1.0) || (!entries.is_empty() && (total - 1.0).abs() > 0.02) {
+                return Err("Project contains invalid or unnormalized bone weights".into());
+            }
+        }
         let selected_bone = file.selected_bone.filter(|index| *index < file.bones.len());
         let bones = file.bones.into_iter().map(|bone| Bone {
             name: bone.name,
             head: point(bone.head),
             tail: point(bone.tail),
             parent: bone.parent,
+            pose_rotation: if bone.pose_rotation.is_finite() { bone.pose_rotation.clamp(-std::f32::consts::PI, std::f32::consts::PI) } else { 0.0 },
         }).collect();
+        let vertex_weights = file.vertex_weights.into_iter().map(|entries| entries.into_iter().map(|entry| BoneWeight { bone: entry.bone, weight: entry.weight }).collect()).collect();
         Ok(Self {
             vertices: file.vertices.into_iter().map(point).collect(),
             faces: file.faces,
@@ -181,6 +200,7 @@ impl TryFrom<MeshFile> for ModelingMesh {
             modifiers,
             bones,
             selected_bone,
+            vertex_weights,
         })
     }
 }
@@ -219,6 +239,23 @@ pub fn decode(bytes: &[u8]) -> Result<(Vec<ModelingMesh>, usize), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pose_and_vertex_weights_round_trip() {
+        let mut mesh = ModelingMesh::default();
+        mesh.add_humanoid_armature();
+        assert_eq!(mesh.vertex_weights.len(), mesh.vertices.len());
+        assert!(mesh.vertex_weights.iter().all(|entries| {
+            !entries.is_empty() && (entries.iter().map(|entry| entry.weight).sum::<f32>() - 1.0).abs() < 1.0e-4
+        }));
+        mesh.selected_bone = Some(4);
+        assert!(mesh.rotate_selected_bone(0.35));
+        let bytes = encode(&[mesh], 0).expect("encode posed project");
+        let (loaded, _) = decode(&bytes).expect("decode posed project");
+        assert!((loaded[0].bones[4].pose_rotation - 0.35).abs() < 1.0e-5);
+        assert_eq!(loaded[0].vertex_weights.len(), loaded[0].vertices.len());
+        assert!((loaded[0].vertex_weights[0].iter().map(|entry| entry.weight).sum::<f32>() - 1.0).abs() < 1.0e-4);
+    }
 
     #[test]
     fn armature_round_trip_preserves_hierarchy() {

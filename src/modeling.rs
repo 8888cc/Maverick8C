@@ -30,6 +30,13 @@ pub struct Bone {
     pub head: Vec3,
     pub tail: Vec3,
     pub parent: Option<usize>,
+    pub pose_rotation: f32,
+}
+
+#[derive(Clone, Debug)]
+pub struct BoneWeight {
+    pub bone: usize,
+    pub weight: f32,
 }
 
 #[derive(Clone)]
@@ -48,6 +55,8 @@ pub struct ModelingMesh {
     /// Skeleton bones stored in mesh-local coordinates.
     pub bones: Vec<Bone>,
     pub selected_bone: Option<usize>,
+    /// Per-vertex normalized bone influences. Empty entries remain unskinned.
+    pub vertex_weights: Vec<Vec<BoneWeight>>,
 }
 
 impl Default for ModelingMesh {
@@ -72,6 +81,7 @@ impl Default for ModelingMesh {
             modifiers: Vec::new(),
             bones: Vec::new(),
             selected_bone: None,
+            vertex_weights: Vec::new(),
         }
     }
 }
@@ -409,20 +419,44 @@ impl ModelingMesh {
     /// Bone endpoints are kept in local coordinates so object transforms remain intact.
     pub fn add_humanoid_armature(&mut self) {
         self.bones = vec![
-            Bone { name: "Root".into(), head: vec3(0.0, -0.95, 0.0), tail: vec3(0.0, -0.65, 0.0), parent: None },
-            Bone { name: "Spine".into(), head: vec3(0.0, -0.65, 0.0), tail: vec3(0.0, 0.15, 0.0), parent: Some(0) },
-            Bone { name: "Neck".into(), head: vec3(0.0, 0.15, 0.0), tail: vec3(0.0, 0.38, 0.0), parent: Some(1) },
-            Bone { name: "Head".into(), head: vec3(0.0, 0.38, 0.0), tail: vec3(0.0, 0.78, 0.0), parent: Some(2) },
-            Bone { name: "UpperArm.L".into(), head: vec3(-0.08, 0.08, 0.0), tail: vec3(-0.55, -0.02, 0.0), parent: Some(1) },
-            Bone { name: "Forearm.L".into(), head: vec3(-0.55, -0.02, 0.0), tail: vec3(-0.88, -0.25, 0.0), parent: Some(4) },
-            Bone { name: "UpperArm.R".into(), head: vec3(0.08, 0.08, 0.0), tail: vec3(0.55, -0.02, 0.0), parent: Some(1) },
-            Bone { name: "Forearm.R".into(), head: vec3(0.55, -0.02, 0.0), tail: vec3(0.88, -0.25, 0.0), parent: Some(6) },
-            Bone { name: "Thigh.L".into(), head: vec3(-0.12, -0.55, 0.0), tail: vec3(-0.22, -1.05, 0.0), parent: Some(0) },
-            Bone { name: "Shin.L".into(), head: vec3(-0.22, -1.05, 0.0), tail: vec3(-0.22, -1.48, 0.0), parent: Some(8) },
-            Bone { name: "Thigh.R".into(), head: vec3(0.12, -0.55, 0.0), tail: vec3(0.22, -1.05, 0.0), parent: Some(0) },
-            Bone { name: "Shin.R".into(), head: vec3(0.22, -1.05, 0.0), tail: vec3(0.22, -1.48, 0.0), parent: Some(10) },
+            Bone { name: "Root".into(), head: vec3(0.0, -0.95, 0.0), tail: vec3(0.0, -0.65, 0.0), parent: None, pose_rotation: 0.0 },
+            Bone { name: "Spine".into(), head: vec3(0.0, -0.65, 0.0), tail: vec3(0.0, 0.15, 0.0), parent: Some(0), pose_rotation: 0.0 },
+            Bone { name: "Neck".into(), head: vec3(0.0, 0.15, 0.0), tail: vec3(0.0, 0.38, 0.0), parent: Some(1), pose_rotation: 0.0 },
+            Bone { name: "Head".into(), head: vec3(0.0, 0.38, 0.0), tail: vec3(0.0, 0.78, 0.0), parent: Some(2), pose_rotation: 0.0 },
+            Bone { name: "UpperArm.L".into(), head: vec3(-0.08, 0.08, 0.0), tail: vec3(-0.55, -0.02, 0.0), parent: Some(1), pose_rotation: 0.0 },
+            Bone { name: "Forearm.L".into(), head: vec3(-0.55, -0.02, 0.0), tail: vec3(-0.88, -0.25, 0.0), parent: Some(4), pose_rotation: 0.0 },
+            Bone { name: "UpperArm.R".into(), head: vec3(0.08, 0.08, 0.0), tail: vec3(0.55, -0.02, 0.0), parent: Some(1), pose_rotation: 0.0 },
+            Bone { name: "Forearm.R".into(), head: vec3(0.55, -0.02, 0.0), tail: vec3(0.88, -0.25, 0.0), parent: Some(6), pose_rotation: 0.0 },
+            Bone { name: "Thigh.L".into(), head: vec3(-0.12, -0.55, 0.0), tail: vec3(-0.22, -1.05, 0.0), parent: Some(0), pose_rotation: 0.0 },
+            Bone { name: "Shin.L".into(), head: vec3(-0.22, -1.05, 0.0), tail: vec3(-0.22, -1.48, 0.0), parent: Some(8), pose_rotation: 0.0 },
+            Bone { name: "Thigh.R".into(), head: vec3(0.12, -0.55, 0.0), tail: vec3(0.22, -1.05, 0.0), parent: Some(0), pose_rotation: 0.0 },
+            Bone { name: "Shin.R".into(), head: vec3(0.22, -1.05, 0.0), tail: vec3(0.22, -1.48, 0.0), parent: Some(10), pose_rotation: 0.0 },
         ];
         self.selected_bone = Some(1);
+        self.auto_weights();
+    }
+
+    /// Assign up to two nearest bone influences to every vertex and normalize them.
+    pub fn auto_weights(&mut self) {
+        self.vertex_weights = self.vertices.iter().map(|point| {
+            let mut distances: Vec<(usize, f32)> = self.bones.iter().enumerate().map(|(index, bone)| {
+                let segment = bone.tail - bone.head;
+                let t = ((*point - bone.head).dot(segment) / segment.length_squared().max(1.0e-8)).clamp(0.0, 1.0);
+                (index, point.distance(bone.head + segment * t).max(0.015))
+            }).collect();
+            distances.sort_by(|a, b| a.1.total_cmp(&b.1));
+            let mut influences: Vec<BoneWeight> = distances.into_iter().take(2).map(|(bone, distance)| BoneWeight { bone, weight: 1.0 / (distance * distance) }).collect();
+            let total: f32 = influences.iter().map(|entry| entry.weight).sum();
+            if total > 0.0 { for entry in &mut influences { entry.weight /= total; } }
+            influences
+        }).collect();
+    }
+
+    /// Rotate the selected bone around its local head joint.
+    pub fn rotate_selected_bone(&mut self, radians: f32) -> bool {
+        let Some(index) = self.selected_bone.filter(|&i| i < self.bones.len()) else { return false; };
+        self.bones[index].pose_rotation = (self.bones[index].pose_rotation + radians).clamp(-std::f32::consts::PI, std::f32::consts::PI);
+        true
     }
 
     /// Select the closest bone segment hit by a viewport ray.
@@ -433,7 +467,8 @@ impl ModelingMesh {
         let mut selected = None;
         for (index, bone) in self.bones.iter().enumerate() {
             let head = self.world_point(bone.head);
-            let tail = self.world_point(bone.tail);
+            let tail_local = bone.head + Quat::from_rotation_z(bone.pose_rotation) * (bone.tail - bone.head);
+            let tail = self.world_point(tail_local);
             let (distance, depth) = ray_segment_distance(origin, dir, head, tail);
             let threshold = (depth * 0.018).clamp(0.07, 0.2);
             if depth > 0.0 && distance < threshold && depth < best {
@@ -459,6 +494,7 @@ impl ModelingMesh {
             head,
             tail: head + direction * 0.5,
             parent: Some(parent),
+            pose_rotation: 0.0,
         });
         self.selected_bone = Some(index);
         true
@@ -469,6 +505,12 @@ impl ModelingMesh {
         let Some(index) = self.selected_bone.filter(|&i| i < self.bones.len()) else { return false; };
         let parent = self.bones[index].parent;
         self.bones.remove(index);
+        for influences in &mut self.vertex_weights {
+            influences.retain(|entry| entry.bone != index);
+            for entry in influences.iter_mut() { if entry.bone > index { entry.bone -= 1; } }
+            let total: f32 = influences.iter().map(|entry| entry.weight).sum();
+            if total > 1.0e-6 { for entry in influences { entry.weight /= total; } }
+        }
         for bone in &mut self.bones {
             bone.parent = match bone.parent {
                 Some(value) if value == index => parent.map(|p| if p > index { p - 1 } else { p }),
@@ -496,8 +538,24 @@ impl ModelingMesh {
         p + self.location
     }
 
+    fn skinned_vertex(&self, index: usize) -> Vec3 {
+        let source = self.vertices[index];
+        let Some(influences) = self.vertex_weights.get(index) else { return source; };
+        if influences.is_empty() { return source; }
+        let mut result = Vec3::ZERO;
+        let mut total = 0.0;
+        for influence in influences {
+            if let Some(bone) = self.bones.get(influence.bone) {
+                let rotated = bone.head + Quat::from_rotation_z(bone.pose_rotation) * (source - bone.head);
+                result += rotated * influence.weight;
+                total += influence.weight;
+            }
+        }
+        if total > 1.0e-6 { result / total } else { source }
+    }
+
     pub fn world_vertex(&self, index: usize) -> Vec3 {
-        let mut p = self.vertices[index] * self.scale;
+        let mut p = self.skinned_vertex(index) * self.scale;
         p = Quat::from_rotation_x(self.rotation.x) * p;
         p = Quat::from_rotation_y(self.rotation.y) * p;
         p = Quat::from_rotation_z(self.rotation.z) * p;
@@ -789,7 +847,8 @@ impl ModelingMesh {
         // Armature overlay: octahedral-style bone lines and visible joint handles.
         for (index, bone) in self.bones.iter().enumerate() {
             let head = self.world_point(bone.head);
-            let tail = self.world_point(bone.tail);
+            let tail_local = bone.head + Quat::from_rotation_z(bone.pose_rotation) * (bone.tail - bone.head);
+            let tail = self.world_point(tail_local);
             let color = if self.selected_bone == Some(index) { YELLOW } else { Color::from_rgba(90, 190, 255, 255) };
             draw_line_3d(head, tail, color);
             draw_sphere(head, if self.selected_bone == Some(index) { 0.065 } else { 0.045 }, None, color);

@@ -299,13 +299,13 @@ fn draw_hud(selected: bool) {
     );
 }
 
-fn handle_desktop_input(camera: &mut OrbitCamera, state: &mut InputState, selected: &mut bool, edit_mode: bool, armature_edit_mode: bool, model: &mut ModelingMesh) {
+fn handle_desktop_input(camera: &mut OrbitCamera, state: &mut InputState, selected: &mut bool, edit_mode: bool, armature_edit_mode: bool, pose_mode: bool, model: &mut ModelingMesh) {
     let (mouse_x, mouse_y) = mouse_position();
     let mouse = Vec2::new(mouse_x, mouse_y);
     if is_mouse_button_pressed(MouseButton::Left) {
         state.mouse_dragging = true;
         state.previous_mouse = mouse;
-        if armature_edit_mode { let (origin, direction) = screen_ray(*camera, mouse); model.pick_bone(origin, direction); }
+        if armature_edit_mode || pose_mode { let (origin, direction) = screen_ray(*camera, mouse); model.pick_bone(origin, direction); }
         else if edit_mode { let (origin, direction) = screen_ray(*camera, mouse); model.pick_component(origin, direction); }
         if ray_hits_default_cube(*camera, mouse) {
             *selected = true;
@@ -338,7 +338,7 @@ fn handle_desktop_input(camera: &mut OrbitCamera, state: &mut InputState, select
     }
 }
 
-fn handle_touch_input(camera: &mut OrbitCamera, state: &mut InputState, selected: &mut bool, edit_mode: bool, armature_edit_mode: bool, model: &mut ModelingMesh) {
+fn handle_touch_input(camera: &mut OrbitCamera, state: &mut InputState, selected: &mut bool, edit_mode: bool, armature_edit_mode: bool, pose_mode: bool, model: &mut ModelingMesh) {
     let touches = touches();
     let mut current = HashMap::new();
     for touch in &touches {
@@ -383,7 +383,7 @@ fn handle_touch_input(camera: &mut OrbitCamera, state: &mut InputState, selected
     for touch in &touches {
         if touch.phase == TouchPhase::Ended {
             if !state.touch_moved {
-                if armature_edit_mode {
+                if armature_edit_mode || pose_mode {
                     let (origin, direction) = screen_ray(*camera, touch.position);
                     model.pick_bone(origin, direction);
                 } else if edit_mode {
@@ -530,6 +530,23 @@ async fn main() {
                         else { project_status = String::from("Selected bone deleted; child hierarchy reconnected."); }
                     }
                 }
+                9 => {
+                    let has_armature = objects.get(selected_object).map_or(false, |object| !object.bones.is_empty());
+                    if has_armature {
+                        workspace_ui.pose_mode = !workspace_ui.pose_mode;
+                        workspace_ui.armature_edit_mode = false;
+                        workspace_ui.edit_mode = false;
+                        project_status = if workspace_ui.pose_mode { "Pose Mode — select a bone, then rotate with ← / → or the on-screen controls." } else { "Pose Mode closed." }.into();
+                    } else { project_status = String::from("Add an armature before entering Pose Mode."); }
+                }
+                10 | 11 => {
+                    if workspace_ui.pose_mode {
+                        push_undo(&mut undo_history, &objects);
+                        redo_history.clear();
+                        let amount = if request == 10 { -0.08726646 } else { 0.08726646 };
+                        if !objects[selected_object].rotate_selected_bone(amount) { undo_history.pop(); }
+                    }
+                }
                 _ => {}
             }
             ui_consumed_input = true;
@@ -646,6 +663,11 @@ if control_down && shift_down && is_key_pressed(KeyCode::S) {
             redo_history.clear();
             if !objects[selected_object].delete_selected_bone() { undo_history.pop(); }
             else { project_status = String::from("Selected bone deleted."); }
+        } else if !ui_consumed_input && workspace_ui.pose_mode && (is_key_pressed(KeyCode::Left) || is_key_pressed(KeyCode::Right)) {
+            push_undo(&mut undo_history, &objects);
+            redo_history.clear();
+            let amount = if is_key_pressed(KeyCode::Left) { -0.08726646 } else { 0.08726646 };
+            if !objects[selected_object].rotate_selected_bone(amount) { undo_history.pop(); }
         } else if !ui_consumed_input && is_key_down(KeyCode::LeftShift) && is_key_pressed(KeyCode::A) {
             add_menu_open = true;
         } else if !ui_consumed_input && add_menu_open {
@@ -833,7 +855,7 @@ if control_down && shift_down && is_key_pressed(KeyCode::S) {
                 }
             }
             if cfg!(target_os = "android") {
-                handle_touch_input(&mut camera, &mut input, &mut cube_selected, workspace_ui.edit_mode, workspace_ui.armature_edit_mode, &mut objects[selected_object]);
+                handle_touch_input(&mut camera, &mut input, &mut cube_selected, workspace_ui.edit_mode, workspace_ui.armature_edit_mode, workspace_ui.pose_mode, &mut objects[selected_object]);
             } else {
                 let (mx, my) = mouse_position();
                 let mouse = vec2(mx, my);
@@ -861,7 +883,7 @@ if control_down && shift_down && is_key_pressed(KeyCode::S) {
                         gizmo_drag = None;
                     }
                 } else {
-                    handle_desktop_input(&mut camera, &mut input, &mut cube_selected, workspace_ui.edit_mode, workspace_ui.armature_edit_mode, &mut objects[selected_object]);
+                    handle_desktop_input(&mut camera, &mut input, &mut cube_selected, workspace_ui.edit_mode, workspace_ui.armature_edit_mode, workspace_ui.pose_mode, &mut objects[selected_object]);
                 }
             }
         }
