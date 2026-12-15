@@ -210,8 +210,8 @@ fn draw_transform_gizmo(camera: OrbitCamera, origin: Vec3) {
     }
 }
 
-fn push_undo(history: &mut Vec<ModelingMesh>, model: &ModelingMesh) {
-    history.push(model.clone());
+fn push_undo(history: &mut Vec<Vec<ModelingMesh>>, objects: &[ModelingMesh]) {
+    history.push(objects.to_vec());
     if history.len() > 100 { history.remove(0); }
 }
 
@@ -390,34 +390,64 @@ fn handle_touch_input(camera: &mut OrbitCamera, state: &mut InputState, selected
 async fn main() {
     let mut camera = OrbitCamera::default();
     let mut input = InputState::default();
-    let mut cube_selected = false;
+    let mut cube_selected = true;
     let mut workspace_ui = WorkspaceUi::default();
-    let mut model = ModelingMesh::default();
+    let mut objects = vec![ModelingMesh::default()];
+    let mut selected_object = 0usize;
     let mut transform_axis = 0usize;
     let mut numeric_entry = String::new();
-    let mut undo_history: Vec<ModelingMesh> = Vec::new();
-    let mut redo_history: Vec<ModelingMesh> = Vec::new();
+    let mut undo_history: Vec<Vec<ModelingMesh>> = Vec::new();
+    let mut redo_history: Vec<Vec<ModelingMesh>> = Vec::new();
     let mut gizmo_drag: Option<(usize, Vec2, Vec2)> = None;
 
     loop {
         clear_background(Color::from_rgba(29, 33, 39, 255));
 
+        workspace_ui.object_count = objects.len();
+        workspace_ui.selected_object = selected_object;
         let ui_consumed_input = workspace_ui.handle_input();
+        if workspace_ui.selected_object < objects.len() {
+            selected_object = workspace_ui.selected_object;
+        }
         let control_down = is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl);
         if control_down && is_key_pressed(KeyCode::Z) {
             if let Some(previous) = undo_history.pop() {
-                redo_history.push(model.clone());
-                model = previous;
+                redo_history.push(objects.clone());
+                objects = previous;
+                selected_object = selected_object.min(objects.len().saturating_sub(1));
             }
         } else if control_down && is_key_pressed(KeyCode::Y) {
             if let Some(next) = redo_history.pop() {
-                push_undo(&mut undo_history, &model);
-                model = next;
+                push_undo(&mut undo_history, &objects);
+                objects = next;
+                selected_object = selected_object.min(objects.len().saturating_sub(1));
             }
+        } else if !ui_consumed_input && is_key_down(KeyCode::LeftShift) && is_key_pressed(KeyCode::A) {
+            push_undo(&mut undo_history, &objects);
+            redo_history.clear();
+            let mut cube = ModelingMesh::default();
+            cube.location = vec3(objects.len() as f32 * 2.5, 0.0, 0.0);
+            objects.push(cube);
+            selected_object = objects.len() - 1;
+            cube_selected = true;
+        } else if !ui_consumed_input && is_key_down(KeyCode::LeftShift) && is_key_pressed(KeyCode::D) {
+            push_undo(&mut undo_history, &objects);
+            redo_history.clear();
+            let mut duplicate = objects[selected_object].clone();
+            duplicate.location.x += 2.5;
+            objects.push(duplicate);
+            selected_object = objects.len() - 1;
+            cube_selected = true;
+        } else if !ui_consumed_input && is_key_pressed(KeyCode::Delete) && objects.len() > 1 {
+            push_undo(&mut undo_history, &objects);
+            redo_history.clear();
+            objects.remove(selected_object);
+            selected_object = selected_object.min(objects.len() - 1);
+            cube_selected = true;
         } else if !ui_consumed_input {
-            if is_key_pressed(KeyCode::Key1) { model.component_mode = ComponentMode::Vertex; }
-            if is_key_pressed(KeyCode::Key2) { model.component_mode = ComponentMode::Edge; }
-            if is_key_pressed(KeyCode::Key3) { model.component_mode = ComponentMode::Face; }
+            if is_key_pressed(KeyCode::Key1) { objects[selected_object].component_mode = ComponentMode::Vertex; }
+            if is_key_pressed(KeyCode::Key2) { objects[selected_object].component_mode = ComponentMode::Edge; }
+            if is_key_pressed(KeyCode::Key3) { objects[selected_object].component_mode = ComponentMode::Face; }
             if is_key_pressed(KeyCode::X) { transform_axis = 0; }
             if is_key_pressed(KeyCode::Y) { transform_axis = 1; }
             if is_key_pressed(KeyCode::Z) { transform_axis = 2; }
@@ -426,12 +456,12 @@ async fn main() {
                 if is_key_pressed(KeyCode::Enter) && !numeric_entry.is_empty() {
                     if let Ok(value) = numeric_entry.parse::<f32>() {
                         if value.is_finite() {
-                            push_undo(&mut undo_history, &model);
+                            push_undo(&mut undo_history, &objects);
                             redo_history.clear();
                             match workspace_ui.active_tool {
-                                Tool::Move => model.translate(transform_axis, value),
-                                Tool::Rotate => model.rotate(transform_axis, value.to_radians()),
-                                Tool::Scale => model.scale_axis(transform_axis, value),
+                                Tool::Move => objects[selected_object].translate(transform_axis, value),
+                                Tool::Rotate => objects[selected_object].rotate(transform_axis, value.to_radians()),
+                                Tool::Scale => objects[selected_object].scale_axis(transform_axis, value),
                                 Tool::Select => {}
                             }
                         }
@@ -441,32 +471,32 @@ async fn main() {
                 if is_key_pressed(KeyCode::Escape) { numeric_entry.clear(); }
             }
             if workspace_ui.edit_mode && is_key_pressed(KeyCode::E) {
-                push_undo(&mut undo_history, &model);
+                push_undo(&mut undo_history, &objects);
                 redo_history.clear();
-                model.extrude_selected_face(1.0);
+                objects[selected_object].extrude_selected_face(1.0);
             }
             let step = if is_key_down(KeyCode::LeftShift) { 0.1 } else { 0.02 };
             let positive = is_key_pressed(KeyCode::Right) || is_key_pressed(KeyCode::Up);
             let negative = is_key_pressed(KeyCode::Left) || is_key_pressed(KeyCode::Down);
             let direction = (if positive { 1.0 } else { 0.0 }) - (if negative { 1.0 } else { 0.0 });
             if direction != 0.0 {
-                push_undo(&mut undo_history, &model);
+                push_undo(&mut undo_history, &objects);
                 redo_history.clear();
                 match workspace_ui.active_tool {
-                    Tool::Move => model.translate(transform_axis, direction * step),
-                    Tool::Rotate => model.rotate(transform_axis, direction * 0.05),
-                    Tool::Scale => model.scale_by(if direction > 0.0 { 1.05 } else { 0.95 }),
+                    Tool::Move => objects[selected_object].translate(transform_axis, direction * step),
+                    Tool::Rotate => objects[selected_object].rotate(transform_axis, direction * 0.05),
+                    Tool::Scale => objects[selected_object].scale_by(if direction > 0.0 { 1.05 } else { 0.95 }),
                     Tool::Select => {}
                 }
             }
             if cfg!(target_os = "android") {
-                handle_touch_input(&mut camera, &mut input, &mut cube_selected, workspace_ui.edit_mode, &mut model);
+                handle_touch_input(&mut camera, &mut input, &mut cube_selected, workspace_ui.edit_mode, &mut objects[selected_object]);
             } else {
                 let (mx, my) = mouse_position();
                 let mouse = vec2(mx, my);
                 if is_mouse_button_pressed(MouseButton::Left) && !workspace_ui.edit_mode && cube_selected {
-                    if let Some((axis, screen_axis)) = hit_transform_gizmo(camera, model.location, mouse) {
-                        push_undo(&mut undo_history, &model);
+                    if let Some((axis, screen_axis)) = hit_transform_gizmo(camera, objects[selected_object].location, mouse) {
+                        push_undo(&mut undo_history, &objects);
                         redo_history.clear();
                         gizmo_drag = Some((axis, mouse, screen_axis));
                     }
@@ -477,9 +507,9 @@ async fn main() {
                         let pixels = delta.dot(screen_axis);
                         let amount = pixels / 90.0;
                         match workspace_ui.active_tool {
-                            Tool::Move => model.translate(axis, amount),
-                            Tool::Rotate => model.rotate(axis, amount * 0.035),
-                            Tool::Scale => model.scale_axis(axis, (1.0 + amount * 0.01).clamp(0.5, 1.5)),
+                            Tool::Move => objects[selected_object].translate(axis, amount),
+                            Tool::Rotate => objects[selected_object].rotate(axis, amount * 0.035),
+                            Tool::Scale => objects[selected_object].scale_axis(axis, (1.0 + amount * 0.01).clamp(0.5, 1.5)),
                             Tool::Select => {}
                         }
                         gizmo_drag = Some((axis, mouse, screen_axis));
@@ -488,7 +518,7 @@ async fn main() {
                         gizmo_drag = None;
                     }
                 } else {
-                    handle_desktop_input(&mut camera, &mut input, &mut cube_selected, workspace_ui.edit_mode, &mut model);
+                    handle_desktop_input(&mut camera, &mut input, &mut cube_selected, workspace_ui.edit_mode, &mut objects[selected_object]);
                 }
             }
         }
@@ -496,13 +526,15 @@ async fn main() {
         set_camera(&camera.frame());
         draw_workspace_grid();
 
-        model.draw(workspace_ui.edit_mode);
+        for (index, object) in objects.iter().enumerate() {
+            object.draw(workspace_ui.edit_mode && index == selected_object);
+        }
 
         set_default_camera();
         // WorkspaceUi owns all on-screen chrome; avoid drawing the legacy duplicate HUD.
         workspace_ui.draw();
         if cube_selected && !workspace_ui.edit_mode && workspace_ui.active_tool != Tool::Select {
-            draw_transform_gizmo(camera, model.location);
+            draw_transform_gizmo(camera, objects[selected_object].location);
         }
         if !numeric_entry.is_empty() {
             draw_numeric_entry(&numeric_entry, transform_axis, workspace_ui.active_tool);
