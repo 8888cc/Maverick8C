@@ -420,17 +420,17 @@ impl ModelingMesh {
     pub fn add_humanoid_armature(&mut self) {
         self.bones = vec![
             Bone { name: "Root".into(), head: vec3(0.0, -0.95, 0.0), tail: vec3(0.0, -0.65, 0.0), parent: None, pose_rotation: 0.0 },
-            Bone { name: "Spine".into(), head: vec3(0.0, -0.65, 0.0), tail: vec3(0.0, 0.15, 0.0), parent: Some(0) },
-            Bone { name: "Neck".into(), head: vec3(0.0, 0.15, 0.0), tail: vec3(0.0, 0.38, 0.0), parent: Some(1) },
-            Bone { name: "Head".into(), head: vec3(0.0, 0.38, 0.0), tail: vec3(0.0, 0.78, 0.0), parent: Some(2) },
-            Bone { name: "UpperArm.L".into(), head: vec3(-0.08, 0.08, 0.0), tail: vec3(-0.55, -0.02, 0.0), parent: Some(1) },
-            Bone { name: "Forearm.L".into(), head: vec3(-0.55, -0.02, 0.0), tail: vec3(-0.88, -0.25, 0.0), parent: Some(4) },
-            Bone { name: "UpperArm.R".into(), head: vec3(0.08, 0.08, 0.0), tail: vec3(0.55, -0.02, 0.0), parent: Some(1) },
-            Bone { name: "Forearm.R".into(), head: vec3(0.55, -0.02, 0.0), tail: vec3(0.88, -0.25, 0.0), parent: Some(6) },
-            Bone { name: "Thigh.L".into(), head: vec3(-0.12, -0.55, 0.0), tail: vec3(-0.22, -1.05, 0.0), parent: Some(0) },
-            Bone { name: "Shin.L".into(), head: vec3(-0.22, -1.05, 0.0), tail: vec3(-0.22, -1.48, 0.0), parent: Some(8) },
-            Bone { name: "Thigh.R".into(), head: vec3(0.12, -0.55, 0.0), tail: vec3(0.22, -1.05, 0.0), parent: Some(0) },
-            Bone { name: "Shin.R".into(), head: vec3(0.22, -1.05, 0.0), tail: vec3(0.22, -1.48, 0.0), parent: Some(10) },
+            Bone { name: "Spine".into(), head: vec3(0.0, -0.65, 0.0), tail: vec3(0.0, 0.15, 0.0), parent: Some(0), pose_rotation: 0.0 },
+            Bone { name: "Neck".into(), head: vec3(0.0, 0.15, 0.0), tail: vec3(0.0, 0.38, 0.0), parent: Some(1), pose_rotation: 0.0 },
+            Bone { name: "Head".into(), head: vec3(0.0, 0.38, 0.0), tail: vec3(0.0, 0.78, 0.0), parent: Some(2), pose_rotation: 0.0 },
+            Bone { name: "UpperArm.L".into(), head: vec3(-0.08, 0.08, 0.0), tail: vec3(-0.55, -0.02, 0.0), parent: Some(1), pose_rotation: 0.0 },
+            Bone { name: "Forearm.L".into(), head: vec3(-0.55, -0.02, 0.0), tail: vec3(-0.88, -0.25, 0.0), parent: Some(4), pose_rotation: 0.0 },
+            Bone { name: "UpperArm.R".into(), head: vec3(0.08, 0.08, 0.0), tail: vec3(0.55, -0.02, 0.0), parent: Some(1), pose_rotation: 0.0 },
+            Bone { name: "Forearm.R".into(), head: vec3(0.55, -0.02, 0.0), tail: vec3(0.88, -0.25, 0.0), parent: Some(6), pose_rotation: 0.0 },
+            Bone { name: "Thigh.L".into(), head: vec3(-0.12, -0.55, 0.0), tail: vec3(-0.22, -1.05, 0.0), parent: Some(0), pose_rotation: 0.0 },
+            Bone { name: "Shin.L".into(), head: vec3(-0.22, -1.05, 0.0), tail: vec3(-0.22, -1.48, 0.0), parent: Some(8), pose_rotation: 0.0 },
+            Bone { name: "Thigh.R".into(), head: vec3(0.12, -0.55, 0.0), tail: vec3(0.22, -1.05, 0.0), parent: Some(0), pose_rotation: 0.0 },
+            Bone { name: "Shin.R".into(), head: vec3(0.22, -1.05, 0.0), tail: vec3(0.22, -1.48, 0.0), parent: Some(10), pose_rotation: 0.0 },
         ];
         self.selected_bone = Some(1);
         self.auto_weights();
@@ -493,6 +493,7 @@ impl ModelingMesh {
             head,
             tail: head + direction * 0.5,
             parent: Some(parent),
+            pose_rotation: 0.0,
         });
         self.selected_bone = Some(index);
         true
@@ -503,6 +504,12 @@ impl ModelingMesh {
         let Some(index) = self.selected_bone.filter(|&i| i < self.bones.len()) else { return false; };
         let parent = self.bones[index].parent;
         self.bones.remove(index);
+        for influences in &mut self.vertex_weights {
+            influences.retain(|entry| entry.bone != index);
+            for entry in influences { if entry.bone > index { entry.bone -= 1; } }
+            let total: f32 = influences.iter().map(|entry| entry.weight).sum();
+            if total > 1.0e-6 { for entry in influences { entry.weight /= total; } }
+        }
         for bone in &mut self.bones {
             bone.parent = match bone.parent {
                 Some(value) if value == index => parent.map(|p| if p > index { p - 1 } else { p }),
