@@ -425,6 +425,69 @@ impl ModelingMesh {
         self.selected_bone = Some(1);
     }
 
+    /// Select the closest bone segment hit by a viewport ray.
+    pub fn pick_bone(&mut self, origin: Vec3, direction: Vec3) -> bool {
+        let dir = direction.normalize_or_zero();
+        if dir.length_squared() < 0.5 { return false; }
+        let mut best = f32::INFINITY;
+        let mut selected = None;
+        for (index, bone) in self.bones.iter().enumerate() {
+            let head = self.world_point(bone.head);
+            let tail = self.world_point(bone.tail);
+            let (distance, depth) = ray_segment_distance(origin, dir, head, tail);
+            let threshold = (depth * 0.018).clamp(0.07, 0.2);
+            if depth > 0.0 && distance < threshold && depth < best {
+                best = depth;
+                selected = Some(index);
+            }
+        }
+        self.selected_bone = selected;
+        selected.is_some()
+    }
+
+    /// Extrude a connected child bone from the active bone's tail.
+    pub fn extrude_selected_bone(&mut self) -> bool {
+        let Some(parent) = self.selected_bone.filter(|&i| i < self.bones.len()) else { return false; };
+        if self.bones.len() >= 512 { return false; }
+        let source = &self.bones[parent];
+        let head = source.tail;
+        let mut direction = (source.tail - source.head).normalize_or_zero();
+        if direction.length_squared() < 0.5 { direction = Vec3::Y; }
+        let index = self.bones.len();
+        self.bones.push(Bone {
+            name: format!("Bone.{:03}", index),
+            head,
+            tail: head + direction * 0.5,
+            parent: Some(parent),
+        });
+        self.selected_bone = Some(index);
+        true
+    }
+
+    /// Remove the active bone and safely reconnect its children to its parent.
+    pub fn delete_selected_bone(&mut self) -> bool {
+        let Some(index) = self.selected_bone.filter(|&i| i < self.bones.len()) else { return false; };
+        let parent = self.bones[index].parent;
+        self.bones.remove(index);
+        for bone in &mut self.bones {
+            bone.parent = match bone.parent {
+                Some(value) if value == index => parent.map(|p| if p > index { p - 1 } else { p }),
+                Some(value) if value > index => Some(value - 1),
+                other => other,
+            };
+        }
+        self.selected_bone = if self.bones.is_empty() { None } else { Some(index.min(self.bones.len()-1)) };
+        true
+    }
+
+    /// Translate both endpoints of the active bone in local coordinates.
+    pub fn move_selected_bone(&mut self, axis: usize, amount: f32) -> bool {
+        let Some(index) = self.selected_bone.filter(|&i| i < self.bones.len()) else { return false; };
+        self.bones[index].head[axis] += amount;
+        self.bones[index].tail[axis] += amount;
+        true
+    }
+
     fn world_point(&self, point: Vec3) -> Vec3 {
         let mut p = point * self.scale;
         p = Quat::from_rotation_x(self.rotation.x) * p;
@@ -729,8 +792,8 @@ impl ModelingMesh {
             let tail = self.world_point(bone.tail);
             let color = if self.selected_bone == Some(index) { YELLOW } else { Color::from_rgba(90, 190, 255, 255) };
             draw_line_3d(head, tail, color);
-            draw_sphere(head, 0.045, None, color);
-            draw_sphere(tail, 0.055, None, color);
+            draw_sphere(head, if self.selected_bone == Some(index) { 0.065 } else { 0.045 }, None, color);
+            draw_sphere(tail, if self.selected_bone == Some(index) { 0.075 } else { 0.055 }, None, color);
         }
         if edit_mode {
             match self.component_mode {
