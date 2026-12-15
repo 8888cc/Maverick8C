@@ -177,6 +177,7 @@ impl WorkspaceUi {
         let fg = Color::from_rgba(218, 220, 224, 255);
         let muted = Color::from_rgba(151, 155, 163, 255);
         let accent = Color::from_rgba(224, 139, 78, 255);
+        let side_w = if w >= 900.0 { 250.0 } else { 0.0 };
 
         // All interface geometry is drawn in logical desktop coordinates then scaled.
         draw_rectangle(0.0, 0.0, w*s, 68.0*s, header);
@@ -219,7 +220,6 @@ impl WorkspaceUi {
         draw_text("Global", 76.0*s, 128.0*s, 10.0*s, muted);
 
         // Outliner and Properties occupy a docked right column on desktop widths.
-        let side_w = if w >= 900.0 { 250.0 } else { 0.0 };
         if self.show_outliner && side_w > 0.0 {
             let x = w - side_w;
             draw_rectangle(x*s, 76.0*s, side_w*s, 206.0*s, panel_dark);
