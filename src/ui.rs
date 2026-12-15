@@ -36,6 +36,7 @@ pub struct WorkspaceUi {
     pub selected_object: usize,
     pub shading: ViewportShading,
     pub modifier_summary: Vec<String>,
+    pub file_request: Option<u8>,
     active_workspace: usize,
     selected_property_tab: usize,
 }
@@ -54,6 +55,7 @@ impl Default for WorkspaceUi {
             selected_object: 0,
             shading: ViewportShading::Solid,
             modifier_summary: Vec::new(),
+            file_request: None,
             active_workspace: 0,
             selected_property_tab: 0,
         }
@@ -118,6 +120,8 @@ impl WorkspaceUi {
         // Main desktop menu and application controls.
         if p.y <= 32.0 {
             if p.x >= w - 46.0 { self.show_display_settings = true; }
+            else if p.x >= 150.0 && p.x < 205.0 { self.file_request = Some(1); }
+            else if p.x >= 205.0 && p.x < 270.0 { self.file_request = Some(2); }
             return true;
         }
         // Workspace tabs.
@@ -184,7 +188,7 @@ impl WorkspaceUi {
         draw_rectangle(0.0, 0.0, w*s, 68.0*s, header);
         draw_rectangle(0.0, 0.0, w*s, 32.0*s, panel_dark);
         draw_text("MAVERICK-8C", 12.0*s, 21.0*s, 16.0*s, fg);
-        draw_text("File    Edit    Render    Window    Help", 150.0*s, 21.0*s, 13.0*s, muted);
+        draw_text("File  Import  Export  Edit  Render  Window  Help", 150.0*s, 21.0*s, 12.0*s, muted);
         draw_text("⚙", (w - 35.0)*s, 22.0*s, 18.0*s, fg);
         draw_line(0.0, 32.0*s, w*s, 32.0*s, 1.0*s, border);
 

@@ -1,14 +1,13 @@
 use macroquad::prelude::*;
 use std::collections::HashMap;
-use std::path::Path;
 mod ui;
 mod modeling;
 mod csg;
 mod project;
-mod blend;
-use ui::{WorkspaceUi, Tool};
-use modeling::{ModelingMesh, ComponentMode};
+mod file_browser;
 use csg::BooleanOperation;
+use ui::{WorkspaceUi, Tool};
+use modeling::{ComponentMode, ModelingMesh};
 
 const PROJECT_PATH: &str = "untitled.mavz";
 
@@ -410,6 +409,7 @@ async fn main() {
     let mut inset_active = false;
     let mut inset_amount = 0.15;
     let mut project_status = String::from("Unsaved project");
+    let mut file_browser = file_browser::FileBrowser::default();
 
     loop {
         clear_background(Color::from_rgba(29, 33, 39, 255));
@@ -417,33 +417,30 @@ async fn main() {
         workspace_ui.object_count = objects.len();
         workspace_ui.modifier_summary = objects.get(selected_object).map(|object| object.modifiers.iter().map(|modifier| modifier.label()).collect()).unwrap_or_default();
         workspace_ui.selected_object = selected_object;
-        let ui_consumed_input = workspace_ui.handle_input();
-        if workspace_ui.selected_object < objects.len() {
+        let control_for_file = is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl);
+        if !file_browser.active && control_for_file && is_key_pressed(KeyCode::I) {
+            file_browser.open(file_browser::BrowserMode::Import);
+        } else if !file_browser.active && control_for_file && is_key_pressed(KeyCode::E) {
+            file_browser.open(file_browser::BrowserMode::Export);
+        }
+        let mut ui_consumed_input = if file_browser.active {
+            file_browser.handle_input(&mut objects, &mut selected_object)
+        } else {
+            workspace_ui.handle_input()
+        };
+        if let Some(request) = workspace_ui.file_request.take() {
+            file_browser.open(if request == 1 { file_browser::BrowserMode::Import } else { file_browser::BrowserMode::Export });
+            ui_consumed_input = true;
+        }
+        if workspace_ui.selected_object < objects.len() && !file_browser.active {
             selected_object = workspace_ui.selected_object;
+        } else {
+            workspace_ui.selected_object = selected_object;
         }
         let control_down = is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl);
         let shift_down = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
         let alt_down = is_key_down(KeyCode::LeftAlt) || is_key_down(KeyCode::RightAlt);
-        if control_down && alt_down && shift_down && is_key_pressed(KeyCode::S) {
-            match blend::export_blend(&objects, Path::new("untitled.blend")) {
-                Ok(()) => project_status = String::from("Exported untitled.blend"),
-                Err(error) => project_status = format!("BLEND export failed: {}", error),
-            }
-        } else if control_down && alt_down && is_key_pressed(KeyCode::O) {
-            match blend::import_blend(Path::new("untitled.blend")) {
-                Ok(imported) => {
-                    objects = imported;
-                    selected_object = 0;
-                    workspace_ui.selected_object = 0;
-                    workspace_ui.object_count = objects.len();
-                    cube_selected = true;
-                    undo_history.clear();
-                    redo_history.clear();
-                    project_status = format!("Imported untitled.blend ({} mesh objects)", objects.len());
-                }
-                Err(error) => project_status = format!("BLEND import failed: {}", error),
-            }
-        } else if control_down && shift_down && is_key_pressed(KeyCode::S) {
+if control_down && shift_down && is_key_pressed(KeyCode::S) {
             match project::encode(&objects, selected_object) {
                 Ok(bytes) => match std::fs::write(PROJECT_PATH, &bytes) {
                     Ok(()) => project_status = format!("Saved {}", PROJECT_PATH),
@@ -684,6 +681,7 @@ async fn main() {
         set_default_camera();
         // WorkspaceUi owns all on-screen chrome; avoid drawing the legacy duplicate HUD.
         workspace_ui.draw();
+        file_browser.draw();
         if add_menu_open {
             let panel_w = 260.0;
             let panel_h = 154.0;
