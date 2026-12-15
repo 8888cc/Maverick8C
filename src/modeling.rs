@@ -82,6 +82,9 @@ impl ModelingMesh {
                         result.selected_edge = None;
                     }
                 }
+                Modifier::Bevel { width, segments } => {
+                    result.apply_bevel(*width, *segments);
+                }
             }
         }
         result.modifiers.clear();
