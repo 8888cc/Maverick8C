@@ -402,6 +402,8 @@ async fn main() {
     let mut redo_history: Vec<Vec<ModelingMesh>> = Vec::new();
     let mut gizmo_drag: Option<(usize, Vec2, Vec2)> = None;
     let mut add_menu_open = false;
+    let mut inset_active = false;
+    let mut inset_amount = 0.15;
 
     loop {
         clear_background(Color::from_rgba(29, 33, 39, 255));
@@ -467,6 +469,25 @@ async fn main() {
             objects.remove(selected_object);
             selected_object = selected_object.min(objects.len() - 1);
             cube_selected = true;
+        } else if !ui_consumed_input && workspace_ui.edit_mode && is_key_pressed(KeyCode::I) && !add_menu_open {
+            inset_active = true;
+            inset_amount = 0.15;
+        } else if !ui_consumed_input && inset_active {
+            if is_key_pressed(KeyCode::Escape) {
+                inset_active = false;
+            } else if is_key_pressed(KeyCode::Enter) {
+                push_undo(&mut undo_history, &objects);
+                redo_history.clear();
+                objects[selected_object].inset_selected_face(inset_amount);
+                inset_active = false;
+            } else {
+                let adjustment = if is_key_pressed(KeyCode::Up) || is_key_pressed(KeyCode::Right) { 0.025 }
+                    else if is_key_pressed(KeyCode::Down) || is_key_pressed(KeyCode::Left) { -0.025 }
+                    else { 0.0 };
+                if adjustment != 0.0 {
+                    inset_amount = (inset_amount + adjustment).clamp(0.01, 0.95);
+                }
+            }
         } else if !ui_consumed_input {
             let modifier_control = is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl);
             let modifier_shift = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
@@ -616,6 +637,17 @@ async fn main() {
             draw_text("2  Plane", x + 16.0, y + 82.0, 14.0, LIGHTGRAY);
             draw_text("3  UV Sphere", x + 16.0, y + 110.0, 14.0, LIGHTGRAY);
             draw_text("Esc  Cancel", x + 16.0, y + 138.0, 11.0, GRAY);
+        }
+        if inset_active {
+            let panel_w = 310.0;
+            let panel_h = 82.0;
+            let x = (screen_width() - panel_w) * 0.5;
+            let y = screen_height() - 118.0;
+            draw_rectangle(x, y, panel_w, panel_h, Color::from_rgba(25, 29, 36, 245));
+            draw_rectangle_lines(x, y, panel_w, panel_h, 1.5, Color::from_rgba(224, 139, 78, 255));
+            draw_text("INSET FACES", x + 14.0, y + 22.0, 15.0, WHITE);
+            draw_text(&format!("Thickness: {:.3}", inset_amount), x + 14.0, y + 45.0, 14.0, LIGHTGRAY);
+            draw_text("Up/Right: increase   Down/Left: decrease   Enter: confirm   Esc: cancel", x + 14.0, y + 67.0, 10.0, GRAY);
         }
         if cube_selected && !workspace_ui.edit_mode && workspace_ui.active_tool != Tool::Select {
             draw_transform_gizmo(camera, objects[selected_object].location);
