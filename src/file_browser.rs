@@ -39,7 +39,7 @@ impl FileBrowser {
         if let Ok(read) = fs::read_dir(&self.directory) {
             for entry in read.flatten() {
                 let path = entry.path();
-                if path.is_dir() || path.extension().and_then(|s| s.to_str()).is_some_and(|s| (s.eq_ignore_ascii_case("obj") || s.eq_ignore_ascii_case("stl"))) {
+                if path.is_dir() || path.extension().and_then(|s| s.to_str()).is_some_and(|s| (s.eq_ignore_ascii_case("obj") || s.eq_ignore_ascii_case("stl") || s.eq_ignore_ascii_case("ply"))) {
                     self.entries.push(path);
                 }
             }
@@ -140,7 +140,7 @@ impl FileBrowser {
         draw_rectangle(x, y, pw, ph, bg);
         draw_rectangle_lines(x, y, pw, ph, 2.0, accent);
         draw_text(if self.mode == BrowserMode::Import { "IMPORT MODEL" } else { "EXPORT MODEL" }, x + 18.0, y + 28.0, 20.0, WHITE);
-        draw_text("OBJ and STL mesh files  |  Directories", x + 18.0, y + 52.0, 12.0, GRAY);
+        draw_text("OBJ, STL and ASCII PLY mesh files  |  Directories", x + 18.0, y + 52.0, 12.0, GRAY);
         draw_text("↑ Parent", x + 18.0, y + 78.0, 13.0, accent);
         let path = self.directory.to_string_lossy();
         let shown_path = if path.chars().count() > 70 { format!("…{}", path.chars().rev().take(67).collect::<String>().chars().rev().collect::<String>()) } else { path.to_string() };
@@ -232,14 +232,16 @@ fn import_mesh(path: &Path) -> Result<Vec<ModelingMesh>, String> {
     match path.extension().and_then(|value| value.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
         "obj" => import_obj(path),
         "stl" => crate::stl::import_stl(path),
-        _ => Err(String::from("Unsupported mesh format. Choose OBJ or STL.")),
+        "ply" => crate::ply::import_ply(path),
+        _ => Err(String::from("Unsupported mesh format. Choose OBJ, STL or ASCII PLY.")),
     }
 }
 
 fn export_mesh(objects: &[ModelingMesh], path: &Path) -> Result<(), String> {
     match path.extension().and_then(|value| value.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
         "stl" => crate::stl::export_stl(objects, path),
+        "ply" => crate::ply::export_ply(objects, path),
         "obj" | "" => export_obj(objects, path),
-        _ => Err(String::from("Unsupported export format. Use .obj or .stl.")),
+        _ => Err(String::from("Unsupported export format. Use .obj, .stl or .ply.")),
     }
 }
