@@ -6,8 +6,7 @@ mod csg;
 mod project;
 mod file_browser;
 use ui::{WorkspaceUi, Tool};
-use modeling::{ModelingMesh, ComponentMode};
-use csg::BooleanOperation;
+use modeling::ModelingMesh;
 
 const PROJECT_PATH: &str = "untitled.mavz";
 
@@ -440,7 +439,7 @@ async fn main() {
         let control_down = is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl);
         let shift_down = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
         let alt_down = is_key_down(KeyCode::LeftAlt) || is_key_down(KeyCode::RightAlt);
-else if control_down && shift_down && is_key_pressed(KeyCode::S) {
+if control_down && shift_down && is_key_pressed(KeyCode::S) {
             match project::encode(&objects, selected_object) {
                 Ok(bytes) => match std::fs::write(PROJECT_PATH, &bytes) {
                     Ok(()) => project_status = format!("Saved {}", PROJECT_PATH),
