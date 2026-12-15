@@ -137,7 +137,7 @@ fn add_vertex_ref(vertices: &mut Vec<Vec3>, point: Vec3) -> usize {\n    let ind
         let mut edge_owners = std::collections::HashMap::<(usize, usize), Vec<(usize, usize, Vec3)>>::new();
         let mut corner_points = std::collections::HashMap::<usize, Vec<Vec3>>::new();
 
-        for (face_index, face) in self.faces.iter().enumerate() {
+        for face in &self.faces {
             if face.len() < 3 { continue; }
             let face_center = face.iter().fold(Vec3::ZERO, |sum, &index| sum + self.vertices[index]) / face.len() as f32;
             let mut inset_face = Vec::with_capacity(face.len() * 2);
@@ -166,8 +166,8 @@ fn add_vertex_ref(vertices: &mut Vec<Vec3>, point: Vec3) -> usize {\n    let ind
         }
 
         // Bridge the two face-side cuts of every manifold edge. Extra segments
-        // provide a controllable bevel resolution while preserving the chamfer profile.
-        for owners in edge_owners.values() {
+        // provide a controllable rounded bevel profile.
+        for (key, owners) in &edge_owners {
             if owners.len() != 2 { continue; }
             let (a0, b0, inward0) = owners[0];
             let (a1, b1, inward1) = owners[1];
