@@ -451,6 +451,14 @@ async fn main() {
             let modifier_control = is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl);
             let modifier_shift = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
             let modifier_alt = is_key_down(KeyCode::LeftAlt) || is_key_down(KeyCode::RightAlt);
+            if !workspace_ui.edit_mode && modifier_control && modifier_shift
+                && (is_key_pressed(KeyCode::Up) || is_key_pressed(KeyCode::Down))
+                && objects[selected_object].modifiers.iter().any(|modifier| matches!(modifier, modeling::Modifier::Bevel { .. })) {
+                push_undo(&mut undo_history, &objects);
+                redo_history.clear();
+                let delta = if is_key_pressed(KeyCode::Up) { 0.02 } else { -0.02 };
+                objects[selected_object].adjust_bevel_width(delta);
+            }
             if !workspace_ui.edit_mode && modifier_control && modifier_shift && is_key_pressed(KeyCode::V) {
                 push_undo(&mut undo_history, &objects);
                 redo_history.clear();
@@ -521,7 +529,7 @@ async fn main() {
             let positive = is_key_pressed(KeyCode::Right) || is_key_pressed(KeyCode::Up);
             let negative = is_key_pressed(KeyCode::Left) || is_key_pressed(KeyCode::Down);
             let direction = (if positive { 1.0 } else { 0.0 }) - (if negative { 1.0 } else { 0.0 });
-            if direction != 0.0 {
+            if direction != 0.0 && !(modifier_control && modifier_shift) {
                 push_undo(&mut undo_history, &objects);
                 redo_history.clear();
                 match workspace_ui.active_tool {
