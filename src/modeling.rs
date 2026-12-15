@@ -968,3 +968,37 @@ fn ray_segment_distance(origin: Vec3, dir: Vec3, a: Vec3, b: Vec3) -> (f32, f32)
     let on_ray=origin+dir*ray_t; let on_seg=a+v*seg_t;
     ((on_ray-on_seg).length(), ray_t)
 }
+
+#[cfg(test)]
+mod weight_paint_tests {
+    use super::*;
+
+    #[test]
+    fn paint_and_erase_keep_vertex_weights_normalized() {
+        let mut mesh = ModelingMesh::default();
+        mesh.add_humanoid_armature();
+        mesh.selected_bone = Some(1);
+        let origin = vec3(0.0, 0.0, 5.0);
+        let direction = vec3(0.0, 0.0, -1.0);
+
+        assert!(mesh.paint_weight_ray(origin, direction, 4.0, 0.6, false));
+        assert_eq!(mesh.vertex_weights.len(), mesh.vertices.len());
+        for entries in &mesh.vertex_weights {
+            assert!(entries.len() <= 4);
+            if !entries.is_empty() {
+                let total: f32 = entries.iter().map(|entry| entry.weight).sum();
+                assert!((total - 1.0).abs() < 1.0e-4);
+                assert!(entries.iter().all(|entry| entry.weight.is_finite() && (0.0..=1.0).contains(&entry.weight)));
+            }
+        }
+
+        assert!(mesh.paint_weight_ray(origin, direction, 4.0, 0.6, true));
+        for entries in &mesh.vertex_weights {
+            assert!(entries.len() <= 4);
+            if !entries.is_empty() {
+                let total: f32 = entries.iter().map(|entry| entry.weight).sum();
+                assert!((total - 1.0).abs() < 1.0e-4);
+            }
+        }
+    }
+}
