@@ -87,12 +87,16 @@ impl ModelingMesh {
             let color = if edit_mode && fi==self.selected_face {
                 Color::from_rgba(238,145,73,255)
             } else { Color::from_rgba(112,133,157,255) };
+            let normal = (points[1] - points[0])
+                .cross(points[2] - points[0])
+                .normalize_or_zero();
             let mut vertices = Vec::with_capacity(points.len());
             for point in &points {
                 vertices.push(Vertex {
                     position: *point,
                     uv: Vec2::ZERO,
-                    color,
+                    color: color.into(),
+                    normal: normal.extend(0.0),
                 });
             }
             let mut indices = Vec::with_capacity((points.len() - 2) * 3);
