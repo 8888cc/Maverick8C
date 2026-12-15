@@ -423,7 +423,7 @@ async fn main() {
         let shift_down = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
         if control_down && shift_down && is_key_pressed(KeyCode::S) {
             match project::encode(&objects, selected_object) {
-                Ok(bytes) => match macroquad::file::save_file(PROJECT_PATH, &bytes).await {
+                Ok(bytes) => match std::fs::write(PROJECT_PATH, &bytes) {
                     Ok(()) => project_status = format!("Saved {}", PROJECT_PATH),
                     Err(error) => project_status = format!("Save failed: {}", error),
                 },
