@@ -389,6 +389,7 @@ async fn main() {
     let mut workspace_ui = WorkspaceUi::default();
     let mut model = ModelingMesh::default();
     let mut transform_axis = 0usize;
+    let mut numeric_entry = String::new();
     let mut gizmo_drag: Option<(usize, Vec2, Vec2)> = None;
 
     loop {
@@ -402,6 +403,23 @@ async fn main() {
             if is_key_pressed(KeyCode::X) { transform_axis = 0; }
             if is_key_pressed(KeyCode::Y) { transform_axis = 1; }
             if is_key_pressed(KeyCode::Z) { transform_axis = 2; }
+            if !workspace_ui.edit_mode && cube_selected {
+                append_numeric_input(&mut numeric_entry);
+                if is_key_pressed(KeyCode::Enter) && !numeric_entry.is_empty() {
+                    if let Ok(value) = numeric_entry.parse::<f32>() {
+                        if value.is_finite() {
+                            match workspace_ui.active_tool {
+                                Tool::Move => model.translate(transform_axis, value),
+                                Tool::Rotate => model.rotate(transform_axis, value.to_radians()),
+                                Tool::Scale => model.scale_axis(transform_axis, value),
+                                Tool::Select => {}
+                            }
+                        }
+                    }
+                    numeric_entry.clear();
+                }
+                if is_key_pressed(KeyCode::Escape) { numeric_entry.clear(); }
+            }
             if workspace_ui.edit_mode && is_key_pressed(KeyCode::E) {
                 model.extrude_selected_face(1.0);
             }
@@ -459,6 +477,9 @@ async fn main() {
         workspace_ui.draw();
         if cube_selected && !workspace_ui.edit_mode && workspace_ui.active_tool != Tool::Select {
             draw_transform_gizmo(camera, model.location);
+        }
+        if !numeric_entry.is_empty() {
+            draw_numeric_entry(&numeric_entry, transform_axis, workspace_ui.active_tool);
         }
         next_frame().await;
     }
