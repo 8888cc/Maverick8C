@@ -469,6 +469,14 @@ async fn main() {
             objects.remove(selected_object);
             selected_object = selected_object.min(objects.len() - 1);
             cube_selected = true;
+        } else if !ui_consumed_input && workspace_ui.edit_mode && control_down && is_key_pressed(KeyCode::R) && !add_menu_open {
+            if objects[selected_object].selected_edge.is_some() {
+                push_undo(&mut undo_history, &objects);
+                redo_history.clear();
+                if !objects[selected_object].loop_cut_selected_edge() {
+                    undo_history.pop();
+                }
+            }
         } else if !ui_consumed_input && workspace_ui.edit_mode && is_key_pressed(KeyCode::I) && !add_menu_open {
             inset_active = true;
             inset_amount = 0.15;
