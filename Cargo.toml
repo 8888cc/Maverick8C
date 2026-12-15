@@ -1,0 +1,15 @@
+[package]
+name = "maverick-8c"
+version = "0.1.0"
+edition = "2021"
+description = "A mobile-first 3D modeling application built with Rust."
+license = "MIT"
+
+[dependencies]
+macroquad = "0.4.14"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
