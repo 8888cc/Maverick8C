@@ -241,6 +241,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn pose_and_vertex_weights_round_trip() {
+        let mut mesh = ModelingMesh::default();
+        mesh.add_humanoid_armature();
+        assert_eq!(mesh.vertex_weights.len(), mesh.vertices.len());
+        assert!(mesh.vertex_weights.iter().all(|entries| {
+            !entries.is_empty() && (entries.iter().map(|entry| entry.weight).sum::<f32>() - 1.0).abs() < 1.0e-4
+        }));
+        mesh.selected_bone = Some(4);
+        assert!(mesh.rotate_selected_bone(0.35));
+        let bytes = encode(&[mesh], 0).expect("encode posed project");
+        let (loaded, _) = decode(&bytes).expect("decode posed project");
+        assert!((loaded[0].bones[4].pose_rotation - 0.35).abs() < 1.0e-5);
+        assert_eq!(loaded[0].vertex_weights.len(), loaded[0].vertices.len());
+        assert!((loaded[0].vertex_weights[0].iter().map(|entry| entry.weight).sum::<f32>() - 1.0).abs() < 1.0e-4);
+    }
+
+    #[test]
     fn armature_round_trip_preserves_hierarchy() {
         let mut mesh = ModelingMesh::default();
         mesh.add_humanoid_armature();
