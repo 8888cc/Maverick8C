@@ -72,15 +72,15 @@ impl WorkspaceUi {
         let h = screen_height() / self.ui_scale;
 
         if self.show_display_settings {
-                if self.hit(raw, w - 330.0, 90.0, 36.0, 32.0) {
+                if self.hit(raw, w - 350.0, 108.0, 36.0, 32.0) {
                     self.ui_scale = (self.ui_scale - 0.05).clamp(0.55, 1.6);
-                } else if self.hit(raw, w - 265.0, 90.0, 36.0, 32.0) {
+                } else if self.hit(raw, w - 265.0, 108.0, 36.0, 32.0) {
                     self.ui_scale = (self.ui_scale + 0.05).clamp(0.55, 1.6);
-                } else if self.hit(raw, w - 350.0, 140.0, 70.0, 30.0) {
+                } else if self.hit(raw, w - 350.0, 150.0, 70.0, 30.0) {
                     self.ui_scale = 0.75;
-                } else if self.hit(raw, w - 250.0, 140.0, 70.0, 30.0) {
+                } else if self.hit(raw, w - 250.0, 150.0, 70.0, 30.0) {
                     self.ui_scale = 1.0;
-                } else if self.hit(raw, w - 150.0, 140.0, 70.0, 30.0) {
+                } else if self.hit(raw, w - 150.0, 150.0, 70.0, 30.0) {
                     self.ui_scale = 1.25;
                 } else if !cfg!(target_os = "android") && self.hit(raw, w - 350.0, 220.0, 90.0, 30.0) {
                     request_new_screen_size(1280.0, 720.0);
@@ -88,7 +88,7 @@ impl WorkspaceUi {
                     request_new_screen_size(1600.0, 900.0);
                 } else if !cfg!(target_os = "android") && self.hit(raw, w - 150.0, 220.0, 90.0, 30.0) {
                     request_new_screen_size(1920.0, 1080.0);
-                } else if self.hit(raw, w - 50.0, 14.0, 36.0, 30.0) {
+                } else if self.hit(raw, w - 50.0, 76.0, 36.0, 30.0) {
                     self.show_display_settings = false;
                 }
                 return true;
