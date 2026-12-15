@@ -28,6 +28,7 @@ pub struct WorkspaceUi {
     pub active_tool: Tool,
     pub edit_mode: bool,
     pub armature_edit_mode: bool,
+    pub pose_mode: bool,
     pub show_outliner: bool,
     pub show_properties: bool,
     pub show_timeline: bool,
@@ -48,6 +49,7 @@ impl Default for WorkspaceUi {
             active_tool: Tool::Select,
             edit_mode: false,
             armature_edit_mode: false,
+            pose_mode: false,
             show_outliner: true,
             show_properties: true,
             show_timeline: true,
@@ -171,6 +173,18 @@ impl WorkspaceUi {
             self.file_request = Some(8);
             return true;
         }
+        if p.y >= 112.0 && p.y <= 144.0 && p.x >= 484.0 && p.x <= 590.0 {
+            self.file_request = Some(9);
+            return true;
+        }
+        if p.y >= 112.0 && p.y <= 144.0 && p.x >= 594.0 && p.x <= 646.0 {
+            self.file_request = Some(10);
+            return true;
+        }
+        if p.y >= 112.0 && p.y <= 144.0 && p.x >= 650.0 && p.x <= 702.0 {
+            self.file_request = Some(11);
+            return true;
+        }
         // Timeline header toggle.
         if p.y >= h - 180.0 && p.y <= h - 140.0 {
             self.show_timeline = !self.show_timeline;
@@ -247,6 +261,9 @@ impl WorkspaceUi {
         draw_text(if self.armature_edit_mode { "Armature Edit  [ON]" } else { "Armature Edit" }, 168.0*s, 128.0*s, 10.0*s, if self.armature_edit_mode { YELLOW } else { muted });
         draw_text("Extrude", 306.0*s, 128.0*s, 10.0*s, muted);
         draw_text("Delete Bone", 396.0*s, 128.0*s, 10.0*s, muted);
+        draw_text(if self.pose_mode { "Pose Mode [ON]" } else { "Pose Mode" }, 486.0*s, 128.0*s, 10.0*s, if self.pose_mode { YELLOW } else { muted });
+        draw_text("−", 610.0*s, 128.0*s, 14.0*s, muted);
+        draw_text("+", 666.0*s, 128.0*s, 14.0*s, muted);
 
         // Outliner and Properties occupy a docked right column on desktop widths.
         if self.show_outliner && side_w > 0.0 {
@@ -315,7 +332,7 @@ impl WorkspaceUi {
 
         // Status bar.
         draw_rectangle(0.0, (h - 24.0)*s, w*s, 24.0*s, panel_dark);
-        draw_text(if self.armature_edit_mode { "ARMATURE EDIT" } else if self.edit_mode { "EDIT MODE" } else { "OBJECT MODE" }, 10.0*s, (h - 8.0)*s, 10.0*s, accent);
+        draw_text(if self.pose_mode { "POSE MODE" } else if self.armature_edit_mode { "ARMATURE EDIT" } else if self.edit_mode { "EDIT MODE" } else { "OBJECT MODE" }, 10.0*s, (h - 8.0)*s, 10.0*s, accent);
         draw_text(self.active_tool.label(), 112.0*s, (h - 8.0)*s, 10.0*s, fg);
         draw_text("Maverick-8C  |  Blender-style workspace", 220.0*s, (h - 8.0)*s, 10.0*s, muted);
 
