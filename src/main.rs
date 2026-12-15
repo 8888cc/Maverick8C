@@ -5,6 +5,7 @@ mod modeling;
 mod csg;
 mod project;
 mod file_browser;
+mod stl;
 use csg::BooleanOperation;
 use ui::{WorkspaceUi, Tool};
 use modeling::{ComponentMode, ModelingMesh};
