@@ -35,6 +35,7 @@ pub struct WorkspaceUi {
     pub object_count: usize,
     pub selected_object: usize,
     pub shading: ViewportShading,
+    pub modifier_summary: Vec<String>,
     active_workspace: usize,
     selected_property_tab: usize,
 }
@@ -52,6 +53,7 @@ impl Default for WorkspaceUi {
             object_count: 1,
             selected_object: 0,
             shading: ViewportShading::Solid,
+            modifier_summary: Vec::new(),
             active_workspace: 0,
             selected_property_tab: 0,
         }
@@ -248,6 +250,18 @@ impl WorkspaceUi {
                 let ty = y + 38.0 + i as f32 * 44.0;
                 if self.selected_property_tab == i { draw_rectangle((x + 8.0)*s, ty*s, 234.0*s, 36.0*s, panel); }
                 draw_text(label, (x + 20.0)*s, (ty + 23.0)*s, 12.0*s, if self.selected_property_tab == i { fg } else { muted });
+            }
+            if self.selected_property_tab == 4 {
+                draw_text("MODIFIER STACK", (x + 12.0)*s, (y + 324.0)*s, 12.0*s, fg);
+                if self.modifier_summary.is_empty() {
+                    draw_text("No modifiers", (x + 12.0)*s, (y + 350.0)*s, 11.0*s, muted);
+                } else {
+                    for (index, modifier) in self.modifier_summary.iter().enumerate() {
+                        draw_text(&format!("{}  {}", index + 1, modifier), (x + 12.0)*s, (y + 350.0 + index as f32 * 24.0)*s, 10.0*s, fg);
+                    }
+                }
+                draw_text("Shift+M  Mirror X", (x + 12.0)*s, (h - 62.0)*s, 10.0*s, muted);
+                draw_text("Ctrl+1 / Ctrl+2  Subdivide", (x + 12.0)*s, (h - 42.0)*s, 10.0*s, muted);
             }
             draw_text("Transform", (x + 12.0)*s, (y + 324.0)*s, 13.0*s, fg);
             draw_text("Location     X  0.000", (x + 12.0)*s, (y + 352.0)*s, 11.0*s, muted);
