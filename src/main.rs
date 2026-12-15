@@ -607,15 +607,15 @@ if control_down && shift_down && is_key_pressed(KeyCode::S) {
             let mut add_choice = None;
             if is_mouse_button_pressed(MouseButton::Left) {
                 let (x, y) = mouse_position();
-                if x >= 24.0 && x <= 284.0 && y >= 150.0 && y <= 290.0 {
-                    add_choice = Some(((y - 150.0) / 28.0).floor() as u8 + 1);
+                if x >= 24.0 && x <= 284.0 && y >= 164.0 && y <= 276.0 {
+                    add_choice = Some(((y - 164.0) / 28.0).floor() as u8 + 1);
                 }
             } else {
                 for touch in touches() {
                     if touch.phase == TouchPhase::Started && touch.position.x >= 24.0
-                        && touch.position.x <= 284.0 && touch.position.y >= 150.0
-                        && touch.position.y <= 290.0 {
-                        add_choice = Some(((touch.position.y - 150.0) / 28.0).floor() as u8 + 1);
+                        && touch.position.x <= 284.0 && touch.position.y >= 164.0
+                        && touch.position.y <= 276.0 {
+                        add_choice = Some(((touch.position.y - 164.0) / 28.0).floor() as u8 + 1);
                         break;
                     }
                 }
