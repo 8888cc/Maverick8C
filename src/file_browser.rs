@@ -120,7 +120,7 @@ impl FileBrowser {
                     } else { self.selected = Some(row); }
                 }
             } else if self.mode == BrowserMode::Export && y >= panel_y + panel_h - 72.0 && x >= panel_x + panel_w - 150.0 {
-                match export_obj(objects, &self.directory.join(&self.filename)) {
+                match export_mesh(objects, &self.directory.join(&self.filename)) {
                     Ok(()) => { self.status = format!("Exported {}", self.filename); self.active = false; }
                     Err(error) => self.status = error,
                 }
