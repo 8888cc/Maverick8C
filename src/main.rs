@@ -527,7 +527,7 @@ async fn main() {
         draw_workspace_grid();
 
         for (index, object) in objects.iter().enumerate() {
-            object.draw(workspace_ui.edit_mode && index == selected_object);
+            object.draw(workspace_ui.edit_mode && index == selected_object, workspace_ui.shading);
         }
 
         set_default_camera();
