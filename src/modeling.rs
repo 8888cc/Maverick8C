@@ -134,7 +134,7 @@ fn add_vertex_ref(vertices: &mut Vec<Vec3>, point: Vec3) -> usize {\n    let ind
         let width = width.max(0.0001);
         let mut vertices = Vec::<Vec3>::new();
         let mut faces = Vec::<Vec<usize>>::new();
-        let mut edge_owners = std::collections::HashMap::<(usize, usize), Vec<(usize, usize, usize)>>::new();
+        let mut edge_owners = std::collections::HashMap::<(usize, usize), Vec<(usize, usize, Vec3)>>::new();
         let mut corner_points = std::collections::HashMap::<usize, Vec<Vec3>>::new();
 
         for (face_index, face) in self.faces.iter().enumerate() {
@@ -158,7 +158,7 @@ fn add_vertex_ref(vertices: &mut Vec<Vec3>, point: Vec3) -> usize {\n    let ind
                 inset_face.push(ia); inset_face.push(ib);
                 let key = (a.min(b), a.max(b));
                 let (at_min, at_max) = if a < b { (ia, ib) } else { (ib, ia) };
-                edge_owners.entry(key).or_default().push((face_index, at_min, at_max));
+                edge_owners.entry(key).or_default().push((at_min, at_max, inward));
                 corner_points.entry(a).or_default().push(near_a);
                 corner_points.entry(b).or_default().push(near_b);
             }
@@ -169,19 +169,25 @@ fn add_vertex_ref(vertices: &mut Vec<Vec3>, point: Vec3) -> usize {\n    let ind
         // provide a controllable bevel resolution while preserving the chamfer profile.
         for owners in edge_owners.values() {
             if owners.len() != 2 { continue; }
-            let (_, a0, b0) = owners[0];
-            let (_, a1, b1) = owners[1];
-            let p0a = vertices[a0]; let p0b = vertices[b0];
-            let p1a = vertices[a1]; let p1b = vertices[b1];
+            let (a0, b0, inward0) = owners[0];
+            let (a1, b1, inward1) = owners[1];
             let count = segments.clamp(1, 8) as usize;
+            let edge_a = self.vertices[key.0];
+            let edge_b = self.vertices[key.1];
+            let edge = (edge_b - edge_a).normalize_or_zero();
+            let angle = edge.dot(inward0.cross(inward1)).atan2(inward0.dot(inward1));
+            let d = width.min(edge_a.distance(edge_b) * 0.45);
             let mut previous = [a0, b0];
             for step in 1..=count {
                 let t = step as f32 / count as f32;
                 let next = if step == count {
                     [a1, b1]
                 } else {
-                    let ia = vertices.len(); vertices.push(p0a.lerp(p1a, t));
-                    let ib = vertices.len(); vertices.push(p0b.lerp(p1b, t));
+                    let radial = Quat::from_axis_angle(edge, angle * t) * inward0;
+                    let pa = edge_a.lerp(edge_b, d / edge_a.distance(edge_b)) + radial * d;
+                    let pb = edge_b.lerp(edge_a, d / edge_a.distance(edge_b)) + radial * d;
+                    let ia = vertices.len(); vertices.push(pa);
+                    let ib = vertices.len(); vertices.push(pb);
                     [ia, ib]
                 };
                 faces.push(vec![previous[0], previous[1], next[1], next[0]]);
