@@ -140,12 +140,14 @@ fn add_vertex_ref(vertices: &mut Vec<Vec3>, point: Vec3) -> usize {\n    let ind
         let width = width.max(0.0001);
         let mut vertices = Vec::<Vec3>::new();
         let mut faces = Vec::<Vec<usize>>::new();
-        let mut edge_owners = std::collections::HashMap::<(usize, usize), Vec<(usize, usize, Vec3)>>::new();
+        let mut edge_owners = std::collections::HashMap::<(usize, usize), Vec<(usize, usize, Vec3, Vec3)>>::new();
         let mut corner_points = std::collections::HashMap::<usize, Vec<Vec3>>::new();
 
         for face in &self.faces {
             if face.len() < 3 { continue; }
             let face_center = face.iter().fold(Vec3::ZERO, |sum, &index| sum + self.vertices[index]) / face.len() as f32;
+            let face_normal = (self.vertices[face[1]] - self.vertices[face[0]])
+                .cross(self.vertices[face[2]] - self.vertices[face[0]]).normalize_or_zero();
             let mut inset_face = Vec::with_capacity(face.len() * 2);
             for i in 0..face.len() {
                 let a = face[i];
@@ -164,7 +166,7 @@ fn add_vertex_ref(vertices: &mut Vec<Vec3>, point: Vec3) -> usize {\n    let ind
                 inset_face.push(ia); inset_face.push(ib);
                 let key = (a.min(b), a.max(b));
                 let (at_min, at_max) = if a < b { (ia, ib) } else { (ib, ia) };
-                edge_owners.entry(key).or_default().push((at_min, at_max, inward));
+                edge_owners.entry(key).or_default().push((at_min, at_max, inward, face_normal));
                 corner_points.entry(a).or_default().push(near_a);
                 corner_points.entry(b).or_default().push(near_b);
             }
@@ -175,9 +177,9 @@ fn add_vertex_ref(vertices: &mut Vec<Vec3>, point: Vec3) -> usize {\n    let ind
         // provide a controllable rounded bevel profile.
         for (key, owners) in &edge_owners {
             if owners.len() != 2 { continue; }
-            if owners[0].2.dot(owners[1].2) > 0.999 { continue; }
-            let (a0, b0, inward0) = owners[0];
-            let (a1, b1, inward1) = owners[1];
+            if owners[0].3.dot(owners[1].3).abs() > 0.999 { continue; }
+            let (a0, b0, inward0, _) = owners[0];
+            let (a1, b1, inward1, _) = owners[1];
             let count = segments.clamp(1, 8) as usize;
             let edge_a = self.vertices[key.0];
             let edge_b = self.vertices[key.1];
