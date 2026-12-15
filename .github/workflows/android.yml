@@ -20,4 +20,4 @@ jobs:
             -v "${GITHUB_WORKSPACE}:/root/src" \
             -w /root/src \
             notfl3/cargo-apk \
-            cargo quad-apk build --release --target aarch64-linux-android
+            sh -lc 'rustup update stable && rustup default stable && cargo quad-apk build --release --target aarch64-linux-android'
