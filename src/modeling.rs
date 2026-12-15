@@ -228,7 +228,7 @@ fn ray_triangle(origin: Vec3, dir: Vec3, a: Vec3, b: Vec3, c: Vec3) -> Option<f3
 fn ray_segment_distance(origin: Vec3, dir: Vec3, a: Vec3, b: Vec3) -> (f32, f32) {
     let v=b-a; let w=origin-a; let c=v.dot(v); let d=dir.dot(v);
     let e=dir.dot(w); let f=v.dot(w); let denom=(c-d*d).max(1e-8);
-    let seg_t=((d*e-f)/denom).clamp(0.0,1.0);
+    let seg_t=((f-d*e)/denom).clamp(0.0,1.0);
     let ray_t=(d*seg_t-e).max(0.0);
     let on_ray=origin+dir*ray_t; let on_seg=a+v*seg_t;
     ((on_ray-on_seg).length(), ray_t)
