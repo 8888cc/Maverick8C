@@ -296,7 +296,7 @@ fn handle_desktop_input(camera: &mut OrbitCamera, state: &mut InputState, select
     if is_mouse_button_pressed(MouseButton::Left) {
         state.mouse_dragging = true;
         state.previous_mouse = mouse;
-        if edit_mode { let (origin, direction) = screen_ray(*camera, mouse); model.pick_component(origin, direction); }
+        if edit_mode { let (origin, direction) = screen_ray(*camera, mouse); objects[selected_object].pick_component(origin, direction); }
         if ray_hits_default_cube(*camera, mouse) {
             *selected = true;
         } else {
@@ -375,7 +375,7 @@ fn handle_touch_input(camera: &mut OrbitCamera, state: &mut InputState, selected
             if !state.touch_moved {
                 if edit_mode {
                     let (origin, direction) = screen_ray(*camera, touch.position);
-                    model.pick_component(origin, direction);
+                    objects[selected_object].pick_component(origin, direction);
                 } else {
                     *selected = ray_hits_default_cube(*camera, touch.position);
                 }
@@ -445,10 +445,9 @@ async fn main() {
             selected_object = selected_object.min(objects.len() - 1);
             cube_selected = true;
         } else if !ui_consumed_input {
-            let model = &mut objects[selected_object];
-            if is_key_pressed(KeyCode::Key1) { model.component_mode = ComponentMode::Vertex; }
-            if is_key_pressed(KeyCode::Key2) { model.component_mode = ComponentMode::Edge; }
-            if is_key_pressed(KeyCode::Key3) { model.component_mode = ComponentMode::Face; }
+            if is_key_pressed(KeyCode::Key1) { objects[selected_object].component_mode = ComponentMode::Vertex; }
+            if is_key_pressed(KeyCode::Key2) { objects[selected_object].component_mode = ComponentMode::Edge; }
+            if is_key_pressed(KeyCode::Key3) { objects[selected_object].component_mode = ComponentMode::Face; }
             if is_key_pressed(KeyCode::X) { transform_axis = 0; }
             if is_key_pressed(KeyCode::Y) { transform_axis = 1; }
             if is_key_pressed(KeyCode::Z) { transform_axis = 2; }
@@ -460,9 +459,9 @@ async fn main() {
                             push_undo(&mut undo_history, &objects);
                             redo_history.clear();
                             match workspace_ui.active_tool {
-                                Tool::Move => model.translate(transform_axis, value),
-                                Tool::Rotate => model.rotate(transform_axis, value.to_radians()),
-                                Tool::Scale => model.scale_axis(transform_axis, value),
+                                Tool::Move => objects[selected_object].translate(transform_axis, value),
+                                Tool::Rotate => objects[selected_object].rotate(transform_axis, value.to_radians()),
+                                Tool::Scale => objects[selected_object].scale_axis(transform_axis, value),
                                 Tool::Select => {}
                             }
                         }
@@ -474,7 +473,7 @@ async fn main() {
             if workspace_ui.edit_mode && is_key_pressed(KeyCode::E) {
                 push_undo(&mut undo_history, &objects);
                 redo_history.clear();
-                model.extrude_selected_face(1.0);
+                objects[selected_object].extrude_selected_face(1.0);
             }
             let step = if is_key_down(KeyCode::LeftShift) { 0.1 } else { 0.02 };
             let positive = is_key_pressed(KeyCode::Right) || is_key_pressed(KeyCode::Up);
@@ -484,19 +483,19 @@ async fn main() {
                 push_undo(&mut undo_history, &objects);
                 redo_history.clear();
                 match workspace_ui.active_tool {
-                    Tool::Move => model.translate(transform_axis, direction * step),
-                    Tool::Rotate => model.rotate(transform_axis, direction * 0.05),
-                    Tool::Scale => model.scale_by(if direction > 0.0 { 1.05 } else { 0.95 }),
+                    Tool::Move => objects[selected_object].translate(transform_axis, direction * step),
+                    Tool::Rotate => objects[selected_object].rotate(transform_axis, direction * 0.05),
+                    Tool::Scale => objects[selected_object].scale_by(if direction > 0.0 { 1.05 } else { 0.95 }),
                     Tool::Select => {}
                 }
             }
             if cfg!(target_os = "android") {
-                handle_touch_input(&mut camera, &mut input, &mut cube_selected, workspace_ui.edit_mode, &mut model);
+                handle_touch_input(&mut camera, &mut input, &mut cube_selected, workspace_ui.edit_mode, &mut objects[selected_object]);
             } else {
                 let (mx, my) = mouse_position();
                 let mouse = vec2(mx, my);
                 if is_mouse_button_pressed(MouseButton::Left) && !workspace_ui.edit_mode && cube_selected {
-                    if let Some((axis, screen_axis)) = hit_transform_gizmo(camera, model.location, mouse) {
+                    if let Some((axis, screen_axis)) = hit_transform_gizmo(camera, objects[selected_object].location, mouse) {
                         push_undo(&mut undo_history, &objects);
                         redo_history.clear();
                         gizmo_drag = Some((axis, mouse, screen_axis));
@@ -508,9 +507,9 @@ async fn main() {
                         let pixels = delta.dot(screen_axis);
                         let amount = pixels / 90.0;
                         match workspace_ui.active_tool {
-                            Tool::Move => model.translate(axis, amount),
-                            Tool::Rotate => model.rotate(axis, amount * 0.035),
-                            Tool::Scale => model.scale_axis(axis, (1.0 + amount * 0.01).clamp(0.5, 1.5)),
+                            Tool::Move => objects[selected_object].translate(axis, amount),
+                            Tool::Rotate => objects[selected_object].rotate(axis, amount * 0.035),
+                            Tool::Scale => objects[selected_object].scale_axis(axis, (1.0 + amount * 0.01).clamp(0.5, 1.5)),
                             Tool::Select => {}
                         }
                         gizmo_drag = Some((axis, mouse, screen_axis));
@@ -519,7 +518,7 @@ async fn main() {
                         gizmo_drag = None;
                     }
                 } else {
-                    handle_desktop_input(&mut camera, &mut input, &mut cube_selected, workspace_ui.edit_mode, &mut model);
+                    handle_desktop_input(&mut camera, &mut input, &mut cube_selected, workspace_ui.edit_mode, &mut objects[selected_object]);
                 }
             }
         }
