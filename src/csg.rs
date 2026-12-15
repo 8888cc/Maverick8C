@@ -2,7 +2,7 @@ use macroquad::prelude::Vec3;
 
 const EPSILON: f32 = 1.0e-5;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BooleanOperation { Union, Difference, Intersect }
 
 #[derive(Clone)]
