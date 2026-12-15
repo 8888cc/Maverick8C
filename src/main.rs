@@ -114,7 +114,7 @@ fn draw_workspace_grid() {
     draw_line_3d(Vec3::ZERO, Vec3::Y * 2.0, GREEN);
 }
 
-fn ray_hits_default_cube(camera: OrbitCamera, screen: Vec2) -> bool {
+fn screen_ray(camera: OrbitCamera, screen: Vec2) -> (Vec3, Vec3) {
     let width = screen_width().max(1.0);
     let height = screen_height().max(1.0);
     let aspect = width / height;
@@ -126,8 +126,11 @@ fn ray_hits_default_cube(camera: OrbitCamera, screen: Vec2) -> bool {
     let ndc_x = (2.0 * screen.x / width - 1.0) * aspect * tangent;
     let ndc_y = (1.0 - 2.0 * screen.y / height) * tangent;
     let direction = (forward + right * ndc_x + up * ndc_y).normalize();
-    let origin = camera.position();
+    (camera.position(), direction)
+}
 
+fn ray_hits_default_cube(camera: OrbitCamera, screen: Vec2) -> bool {
+    let (origin, direction) = screen_ray(camera, screen);
     let mut near = f32::NEG_INFINITY;
     let mut far = f32::INFINITY;
     for axis in 0..3 {
@@ -200,7 +203,7 @@ fn handle_desktop_input(camera: &mut OrbitCamera, state: &mut InputState, select
     if is_mouse_button_pressed(MouseButton::Left) {
         state.mouse_dragging = true;
         state.previous_mouse = mouse;
-        if edit_mode { model.cycle_face(); }
+        if edit_mode { let (origin, direction) = screen_ray(*camera, mouse); model.pick_component(origin, direction); }
         if ray_hits_default_cube(*camera, mouse) {
             *selected = true;
         } else {
@@ -232,7 +235,7 @@ fn handle_desktop_input(camera: &mut OrbitCamera, state: &mut InputState, select
     }
 }
 
-fn handle_touch_input(camera: &mut OrbitCamera, state: &mut InputState, selected: &mut bool) {
+fn handle_touch_input(camera: &mut OrbitCamera, state: &mut InputState, selected: &mut bool, edit_mode: bool, model: &mut ModelingMesh) {
     let touches = touches();
     let mut current = HashMap::new();
     for touch in &touches {
@@ -277,7 +280,12 @@ fn handle_touch_input(camera: &mut OrbitCamera, state: &mut InputState, selected
     for touch in &touches {
         if touch.phase == TouchPhase::Ended {
             if !state.touch_moved {
-                *selected = ray_hits_default_cube(*camera, touch.position);
+                if edit_mode {
+                    let (origin, direction) = screen_ray(*camera, touch.position);
+                    model.pick_component(origin, direction);
+                } else {
+                    *selected = ray_hits_default_cube(*camera, touch.position);
+                }
             }
             state.touch_start = None;
         }
@@ -321,7 +329,7 @@ async fn main() {
                 }
             }
             if cfg!(target_os = "android") {
-                handle_touch_input(&mut camera, &mut input, &mut cube_selected);
+                handle_touch_input(&mut camera, &mut input, &mut cube_selected, workspace_ui.edit_mode, &mut model);
             } else {
                 handle_desktop_input(&mut camera, &mut input, &mut cube_selected, workspace_ui.edit_mode, &mut model);
             }
