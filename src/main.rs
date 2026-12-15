@@ -1,9 +1,11 @@
 use macroquad::prelude::*;
 use std::collections::HashMap;
+use std::path::Path;
 mod ui;
 mod modeling;
 mod csg;
 mod project;
+mod blend;
 use ui::{WorkspaceUi, Tool};
 use modeling::{ModelingMesh, ComponentMode};
 use csg::BooleanOperation;
@@ -421,7 +423,27 @@ async fn main() {
         }
         let control_down = is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl);
         let shift_down = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
-        if control_down && shift_down && is_key_pressed(KeyCode::S) {
+        let alt_down = is_key_down(KeyCode::LeftAlt) || is_key_down(KeyCode::RightAlt);
+        if control_down && alt_down && shift_down && is_key_pressed(KeyCode::S) {
+            match blend::export_blend(&objects, Path::new("untitled.blend")) {
+                Ok(()) => project_status = String::from("Exported untitled.blend"),
+                Err(error) => project_status = format!("BLEND export failed: {}", error),
+            }
+        } else if control_down && alt_down && is_key_pressed(KeyCode::O) {
+            match blend::import_blend(Path::new("untitled.blend")) {
+                Ok(imported) => {
+                    objects = imported;
+                    selected_object = 0;
+                    workspace_ui.selected_object = 0;
+                    workspace_ui.object_count = objects.len();
+                    cube_selected = true;
+                    undo_history.clear();
+                    redo_history.clear();
+                    project_status = format!("Imported untitled.blend ({} mesh objects)", objects.len());
+                }
+                Err(error) => project_status = format!("BLEND import failed: {}", error),
+            }
+        } else if control_down && shift_down && is_key_pressed(KeyCode::S) {
             match project::encode(&objects, selected_object) {
                 Ok(bytes) => match std::fs::write(PROJECT_PATH, &bytes) {
                     Ok(()) => project_status = format!("Saved {}", PROJECT_PATH),
