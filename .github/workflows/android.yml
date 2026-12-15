@@ -1,0 +1,23 @@
+name: Android Build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  android-arm64:
+    name: Android ARM64 APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Android APK
+        run: |
+          docker run --rm \
+            -v "${GITHUB_WORKSPACE}:/root/src" \
+            -w /root/src \
+            notfl3/cargo-apk \
+            sh -lc 'rustup update stable && rustup default stable && rustup target add aarch64-linux-android && cargo quad-apk build --release --target aarch64-linux-android'
