@@ -309,7 +309,9 @@ fn handle_desktop_input(camera: &mut OrbitCamera, state: &mut InputState, select
         state.previous_mouse = mouse;
         if weight_paint_mode {
             let (origin, direction) = screen_ray(*camera, mouse);
+            let active_bone = model.selected_bone;
             if !model.pick_bone(origin, direction) {
+                model.selected_bone = active_bone;
                 state.paint_stroke = true;
                 model.paint_weight_ray(origin, direction, 0.55, 0.28, is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift));
             }
@@ -396,7 +398,9 @@ fn handle_touch_input(camera: &mut OrbitCamera, state: &mut InputState, selected
             if !state.touch_moved {
                 if weight_paint_mode {
                     let (origin, direction) = screen_ray(*camera, touch.position);
+                    let active_bone = model.selected_bone;
                     if !model.pick_bone(origin, direction) {
+                        model.selected_bone = active_bone;
                         model.paint_weight_ray(origin, direction, 0.55, 0.35, false);
                     }
                 } else if armature_edit_mode || pose_mode {
