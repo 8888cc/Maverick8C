@@ -309,8 +309,8 @@ async fn main() {
                 model.extrude_selected_face(1.0);
             }
             let step = if is_key_down(KeyCode::LeftShift) { 0.1 } else { 0.02 };
-            let positive = is_key_pressed(KeyCode::ArrowRight) || is_key_pressed(KeyCode::ArrowUp);
-            let negative = is_key_pressed(KeyCode::ArrowLeft) || is_key_pressed(KeyCode::ArrowDown);
+            let positive = is_key_pressed(KeyCode::Right) || is_key_pressed(KeyCode::Up);
+            let negative = is_key_pressed(KeyCode::Left) || is_key_pressed(KeyCode::Down);
             let direction = (if positive { 1.0 } else { 0.0 }) - (if negative { 1.0 } else { 0.0 });
             if direction != 0.0 {
                 match workspace_ui.active_tool {
