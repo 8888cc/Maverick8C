@@ -2,8 +2,10 @@ use macroquad::prelude::*;
 use std::collections::HashMap;
 mod ui;
 mod modeling;
+mod csg;
 use ui::{WorkspaceUi, Tool};
 use modeling::{ModelingMesh, ComponentMode};
+use csg::BooleanOperation;
 
 const CUBE_HALF: f32 = 1.0;
 const GRID_EXTENT: i32 = 20;
@@ -447,6 +449,18 @@ async fn main() {
             cube_selected = true;
         } else if !ui_consumed_input {
             let modifier_control = is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl);
+            let modifier_shift = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
+            let modifier_alt = is_key_down(KeyCode::LeftAlt) || is_key_down(KeyCode::RightAlt);
+            if !workspace_ui.edit_mode && modifier_control && is_key_pressed(KeyCode::B) && objects.len() > 1 {
+                let operand_index = (selected_object + 1) % objects.len();
+                let operation = if modifier_alt { BooleanOperation::Intersect }
+                    else if modifier_shift { BooleanOperation::Difference }
+                    else { BooleanOperation::Union };
+                let operand = objects[operand_index].clone();
+                push_undo(&mut undo_history, &objects);
+                redo_history.clear();
+                objects[selected_object].add_boolean_modifier(operation, &operand);
+            }
             if !workspace_ui.edit_mode && is_key_down(KeyCode::LeftShift) && is_key_pressed(KeyCode::M) {
                 push_undo(&mut undo_history, &objects);
                 redo_history.clear();
