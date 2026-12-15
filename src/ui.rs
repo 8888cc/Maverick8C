@@ -62,7 +62,7 @@ impl WorkspaceUi {
             let (x, y) = mouse_position();
             press = Some(Vec2::new(x, y));
         } else {
-            for touch in get_touches() {
+            for touch in touches() {
                 if touch.phase == TouchPhase::Started { press = Some(touch.position); break; }
             }
         }
@@ -155,7 +155,7 @@ impl WorkspaceUi {
         draw_text("MAVERICK-8C", 12.0*s, 21.0*s, 16.0*s, fg);
         draw_text("File    Edit    Render    Window    Help", 150.0*s, 21.0*s, 13.0*s, muted);
         draw_text("⚙", (w - 35.0)*s, 22.0*s, 18.0*s, fg);
-        draw_line(0.0, 32.0*s, w*s, 32.0*s, border);
+        draw_line(0.0, 32.0*s, w*s, 32.0*s, 1.0*s, border);
 
         let tabs = ["Layout", "Modeling", "Sculpting", "UV Editing", "Shading"];
         for (i, tab) in tabs.iter().enumerate() {
@@ -163,7 +163,7 @@ impl WorkspaceUi {
             if self.active_workspace == i { draw_rectangle(x*s, 36.0*s, 96.0*s, 28.0*s, panel); }
             draw_text(tab, (x + 10.0)*s, 55.0*s, 12.0*s, if self.active_workspace == i { fg } else { muted });
         }
-        draw_line(0.0, 68.0*s, w*s, 68.0*s, border);
+        draw_line(0.0, 68.0*s, w*s, 68.0*s, 1.0*s, border);
 
         // Left toolbar, using familiar Blender-style icon slots and labels.
         draw_rectangle(8.0*s, 78.0*s, 52.0*s, 224.0*s, panel_dark);
@@ -187,7 +187,7 @@ impl WorkspaceUi {
             let x = w - side_w;
             draw_rectangle(x*s, 76.0*s, side_w*s, 206.0*s, panel_dark);
             draw_text("OUTLINER", (x + 12.0)*s, 98.0*s, 12.0*s, muted);
-            draw_line(x*s, 108.0*s, w*s, 108.0*s, border);
+            draw_line(x*s, 108.0*s, w*s, 108.0*s, 1.0*s, border);
             draw_text("▾  Scene Collection", (x + 12.0)*s, 132.0*s, 13.0*s, fg);
             draw_text("   ◇  Camera", (x + 24.0)*s, 158.0*s, 12.0*s, muted);
             draw_text("   ◈  Cube", (x + 24.0)*s, 184.0*s, 12.0*s, accent);
@@ -220,7 +220,7 @@ impl WorkspaceUi {
             draw_text("‹   ▶   ›", 176.0*s, (y + 19.0)*s, 13.0*s, fg);
             for i in 0..=10 {
                 let x = 88.0 + i as f32 * ((w - 110.0 - side_w).max(100.0) / 10.0);
-                draw_line(x*s, (y + 42.0)*s, x*s, (y + 126.0)*s, Color::from_rgba(67, 70, 77, 255));
+                draw_line(x*s, (y + 42.0)*s, x*s, (y + 126.0)*s, 1.0*s, Color::from_rgba(67, 70, 77, 255));
                 draw_text(&(i * 10).to_string(), (x + 3.0)*s, (y + 40.0)*s, 9.0*s, muted);
             }
         }
