@@ -114,20 +114,19 @@ fn draw_workspace_grid() {
     draw_line_3d(Vec3::ZERO, Vec3::Y * 2.0, GREEN);
 }
 
-fn ray_hits_default_cube(camera: OrbitCamera, screen: Vec2) -> bool {
+fn screen_ray(camera: OrbitCamera, screen: Vec2) -> (Vec3, Vec3) {
     let width = screen_width().max(1.0);
     let height = screen_height().max(1.0);
     let aspect = width / height;
     let tangent = (45.0_f32.to_radians() * 0.5).tan();
 
-    let forward = (camera.target - camera.position()).normalize();
-    let right = forward.cross(Vec3::Y).normalize();
-    let up = right.cross(forward).normalize();
-    let ndc_x = (2.0 * screen.x / width - 1.0) * aspect * tangent;
-    let ndc_y = (1.0 - 2.0 * screen.y / height) * tangent;
-    let direction = (forward + right * ndc_x + up * ndc_y).normalize();
-    let origin = camera.position();
+    let (origin, direction) = screen_ray(camera, screen);
 
+    (camera.position(), direction)
+}
+
+fn ray_hits_default_cube(camera: OrbitCamera, screen: Vec2) -> bool {
+    let (origin, direction) = screen_ray(camera, screen);
     let mut near = f32::NEG_INFINITY;
     let mut far = f32::INFINITY;
     for axis in 0..3 {
@@ -200,7 +199,7 @@ fn handle_desktop_input(camera: &mut OrbitCamera, state: &mut InputState, select
     if is_mouse_button_pressed(MouseButton::Left) {
         state.mouse_dragging = true;
         state.previous_mouse = mouse;
-        if edit_mode { model.cycle_face(); }
+        if edit_mode { let (origin, direction) = screen_ray(*camera, mouse); model.pick_component(origin, direction); }
         if ray_hits_default_cube(*camera, mouse) {
             *selected = true;
         } else {
