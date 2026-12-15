@@ -29,6 +29,7 @@ pub struct WorkspaceUi {
     pub edit_mode: bool,
     pub armature_edit_mode: bool,
     pub pose_mode: bool,
+    pub weight_paint_mode: bool,
     pub show_outliner: bool,
     pub show_properties: bool,
     pub show_timeline: bool,
@@ -50,6 +51,7 @@ impl Default for WorkspaceUi {
             edit_mode: false,
             armature_edit_mode: false,
             pose_mode: false,
+            weight_paint_mode: false,
             show_outliner: true,
             show_properties: true,
             show_timeline: true,
@@ -185,6 +187,10 @@ impl WorkspaceUi {
             self.file_request = Some(11);
             return true;
         }
+        if p.y >= 112.0 && p.y <= 144.0 && p.x >= 706.0 && p.x <= 824.0 {
+            self.file_request = Some(12);
+            return true;
+        }
         // Timeline header toggle.
         if p.y >= h - 180.0 && p.y <= h - 140.0 {
             self.show_timeline = !self.show_timeline;
@@ -264,6 +270,7 @@ impl WorkspaceUi {
         draw_text(if self.pose_mode { "Pose Mode [ON]" } else { "Pose Mode" }, 486.0*s, 128.0*s, 10.0*s, if self.pose_mode { YELLOW } else { muted });
         draw_text("−", 610.0*s, 128.0*s, 14.0*s, muted);
         draw_text("+", 666.0*s, 128.0*s, 14.0*s, muted);
+        draw_text(if self.weight_paint_mode { "Weight Paint [ON]" } else { "Weight Paint" }, 712.0*s, 128.0*s, 10.0*s, if self.weight_paint_mode { YELLOW } else { muted });
 
         // Outliner and Properties occupy a docked right column on desktop widths.
         if self.show_outliner && side_w > 0.0 {
@@ -332,7 +339,7 @@ impl WorkspaceUi {
 
         // Status bar.
         draw_rectangle(0.0, (h - 24.0)*s, w*s, 24.0*s, panel_dark);
-        draw_text(if self.pose_mode { "POSE MODE" } else if self.armature_edit_mode { "ARMATURE EDIT" } else if self.edit_mode { "EDIT MODE" } else { "OBJECT MODE" }, 10.0*s, (h - 8.0)*s, 10.0*s, accent);
+        draw_text(if self.weight_paint_mode { "WEIGHT PAINT" } else if self.pose_mode { "POSE MODE" } else if self.armature_edit_mode { "ARMATURE EDIT" } else if self.edit_mode { "EDIT MODE" } else { "OBJECT MODE" }, 10.0*s, (h - 8.0)*s, 10.0*s, accent);
         draw_text(self.active_tool.label(), 112.0*s, (h - 8.0)*s, 10.0*s, fg);
         draw_text("Maverick-8C  |  Blender-style workspace", 220.0*s, (h - 8.0)*s, 10.0*s, muted);
 
