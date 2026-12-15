@@ -20,6 +20,8 @@ pub struct WorkspaceUi {
     pub show_timeline: bool,
     pub show_display_settings: bool,
     pub ui_scale: f32,
+    pub object_count: usize,
+    pub selected_object: usize,
     active_workspace: usize,
     selected_property_tab: usize,
 }
@@ -34,6 +36,8 @@ impl Default for WorkspaceUi {
             show_timeline: true,
             show_display_settings: false,
             ui_scale: if screen_width() < 700.0 { 0.78 } else { 1.0 },
+            object_count: 1,
+            selected_object: 0,
             active_workspace: 0,
             selected_property_tab: 0,
         }
@@ -128,7 +132,9 @@ impl WorkspaceUi {
             return true;
         }
         // Outliner selection region.
-        if self.show_outliner && w >= 720.0 && p.x >= w - 240.0 && p.y >= 78.0 && p.y <= 280.0 {
+        if self.show_outliner && w >= 720.0 && p.x >= w - 240.0 && p.y >= 132.0 && p.y <= 274.0 {
+            let row = ((p.y - 132.0) / 24.0).floor().max(0.0) as usize;
+            if row < self.object_count { self.selected_object = row; }
             return true;
         }
         // Footer status strip.
@@ -189,9 +195,17 @@ impl WorkspaceUi {
             draw_text("OUTLINER", (x + 12.0)*s, 98.0*s, 12.0*s, muted);
             draw_line(x*s, 108.0*s, w*s, 108.0*s, 1.0*s, border);
             draw_text("▾  Scene Collection", (x + 12.0)*s, 132.0*s, 13.0*s, fg);
-            draw_text("   ◇  Camera", (x + 24.0)*s, 158.0*s, 12.0*s, muted);
-            draw_text("   ◈  Cube", (x + 24.0)*s, 184.0*s, 12.0*s, accent);
-            draw_text("   ◇  Light", (x + 24.0)*s, 210.0*s, 12.0*s, muted);
+            for index in 0..self.object_count.min(6) {
+                let row_y = 148.0 + index as f32 * 24.0;
+                if self.selected_object == index {
+                    draw_rectangle((x + 8.0)*s, (row_y - 16.0)*s, 234.0*s, 22.0*s, panel);
+                }
+                let label = if index == 0 { "Cube".to_string() } else { format!("Cube.{:03}", index) };
+                draw_text(&format!("   ◈  {}", label), (x + 24.0)*s, row_y*s, 12.0*s, if self.selected_object == index { accent } else { muted });
+            }
+            if self.object_count > 6 {
+                draw_text(&format!("   + {} more", self.object_count - 6), (x + 24.0)*s, 298.0*s, 11.0*s, muted);
+            }
         }
         if self.show_properties && side_w > 0.0 {
             let x = w - side_w;
