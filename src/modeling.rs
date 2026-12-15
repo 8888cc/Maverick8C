@@ -4,6 +4,21 @@ use crate::ui::ViewportShading;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ComponentMode { Vertex, Edge, Face }
 
+#[derive(Clone, Debug)]
+pub enum Modifier {
+    Mirror { x: bool, y: bool, z: bool },
+    Subdivision { levels: u8 },
+}
+
+impl Modifier {
+    pub fn label(&self) -> String {
+        match self {
+            Self::Mirror { x, y, z } => format!("Mirror [{}{}{}]", if *x {"X"} else {""}, if *y {"Y"} else {""}, if *z {"Z"} else {""}),
+            Self::Subdivision { levels } => format!("Subdivision ({} level{})", levels, if *levels == 1 { "" } else { "s" }),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct ModelingMesh {
     pub vertices: Vec<Vec3>,
@@ -16,6 +31,7 @@ pub struct ModelingMesh {
     pub selected_edge: Option<(usize, usize)>,
     pub component_mode: ComponentMode,
     pub edit_selection: bool,
+    pub modifiers: Vec<Modifier>,
 }
 
 impl Default for ModelingMesh {
@@ -37,11 +53,127 @@ impl Default for ModelingMesh {
             selected_edge: None,
             component_mode: ComponentMode::Face,
             edit_selection: false,
+            modifiers: Vec::new(),
         }
     }
 }
 
 impl ModelingMesh {
+    /// Evaluate the non-destructive modifier stack into a renderable mesh copy.
+    pub fn evaluated(&self) -> Self {
+        let mut result = self.clone();
+        for modifier in &self.modifiers {
+            match modifier {
+                Modifier::Mirror { x, y, z } => result.apply_mirror(*x, *y, *z),
+                Modifier::Subdivision { levels } => {
+                    for _ in 0..(*levels).clamp(1, 3) { result.subdivide_once(); }
+                }
+            }
+        }
+        result.modifiers.clear();
+        result
+    }
+
+    pub fn toggle_mirror_x(&mut self) {
+        if let Some(index) = self.modifiers.iter().position(|m| matches!(m, Modifier::Mirror { .. })) {
+            self.modifiers.remove(index);
+        } else {
+            self.modifiers.push(Modifier::Mirror { x: true, y: false, z: false });
+        }
+    }
+
+    pub fn toggle_subdivision(&mut self, levels: u8) {
+        if let Some(index) = self.modifiers.iter().position(|m| matches!(m, Modifier::Subdivision { .. })) {
+            self.modifiers.remove(index);
+        } else {
+            self.modifiers.push(Modifier::Subdivision { levels: levels.clamp(1, 3) });
+        }
+    }
+
+    fn apply_mirror(&mut self, x: bool, y: bool, z: bool) {
+        if self.vertices.is_empty() || self.faces.is_empty() { return; }
+        let axes = [x, y, z];
+        let active: Vec<usize> = (0..3).filter(|axis| axes[*axis]).collect();
+        if active.is_empty() { return; }
+        let combinations = 1usize << active.len();
+        let original_vertices = self.vertices.clone();
+        let original_faces = self.faces.clone();
+        let mut vertices = Vec::new();
+        let mut faces = Vec::new();
+        let mut lookup: std::collections::HashMap<(i32, i32, i32), usize> = std::collections::HashMap::new();
+
+        for mask in 0..combinations {
+            let mut mapping = vec![0usize; original_vertices.len()];
+            for (index, vertex) in original_vertices.iter().enumerate() {
+                let mut point = *vertex;
+                for (bit, axis) in active.iter().enumerate() {
+                    if mask & (1 << bit) != 0 { point[*axis] = -point[*axis]; }
+                }
+                let key = ((point.x * 100000.0).round() as i32,
+                           (point.y * 100000.0).round() as i32,
+                           (point.z * 100000.0).round() as i32);
+                mapping[index] = *lookup.entry(key).or_insert_with(|| {
+                    let next = vertices.len();
+                    vertices.push(point);
+                    next
+                });
+            }
+            for face in &original_faces {
+                let mut mirrored: Vec<usize> = face.iter().map(|&i| mapping[i]).collect();
+                if mask.count_ones() % 2 == 1 { mirrored.reverse(); }
+                if mirrored.windows(2).any(|pair| pair[0] == pair[1]) { continue; }
+                faces.push(mirrored);
+            }
+        }
+        self.vertices = vertices;
+        self.faces = faces;
+        self.selected_face = self.selected_face.min(self.faces.len().saturating_sub(1));
+        self.selected_vertex = None;
+        self.selected_edge = None;
+    }
+
+    /// Split each polygon into quads using shared edge midpoints and face centers.
+    fn subdivide_once(&mut self) {
+        if self.faces.is_empty() { return; }
+        let old_vertices = self.vertices.clone();
+        let old_faces = self.faces.clone();
+        let mut vertices = old_vertices.clone();
+        let mut edge_points: std::collections::HashMap<(usize, usize), usize> = std::collections::HashMap::new();
+        let mut face_points = Vec::with_capacity(old_faces.len());
+
+        for face in &old_faces {
+            let center = face.iter().fold(Vec3::ZERO, |sum, &i| sum + old_vertices[i]) / face.len() as f32;
+            face_points.push(vertices.len());
+            vertices.push(center);
+        }
+        let mut faces = Vec::new();
+        for (face_index, face) in old_faces.iter().enumerate() {
+            if face.len() < 3 { continue; }
+            let mut mids = Vec::with_capacity(face.len());
+            for i in 0..face.len() {
+                let a = face[i];
+                let b = face[(i + 1) % face.len()];
+                let key = (a.min(b), a.max(b));
+                let midpoint = *edge_points.entry(key).or_insert_with(|| {
+                    let index = vertices.len();
+                    vertices.push((old_vertices[a] + old_vertices[b]) * 0.5);
+                    index
+                });
+                mids.push(midpoint);
+            }
+            let center = face_points[face_index];
+            for i in 0..face.len() {
+                let previous = mids[(i + face.len() - 1) % face.len()];
+                faces.push(vec![face[i], mids[i], center, previous]);
+            }
+        }
+        self.vertices = vertices;
+        self.faces = faces;
+        self.selected_face = self.selected_face.min(self.faces.len().saturating_sub(1));
+        self.selected_vertex = None;
+        self.selected_edge = None;
+    }
+
     pub fn world_vertex(&self, index: usize) -> Vec3 {
         let mut p = self.vertices[index] * self.scale;
         p = Quat::from_rotation_x(self.rotation.x) * p;
