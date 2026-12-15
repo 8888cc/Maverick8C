@@ -171,7 +171,6 @@ impl WorkspaceUi {
         let w = screen_width() / self.ui_scale;
         let h = screen_height() / self.ui_scale;
         let s = self.ui_scale;
-        let bg = Color::from_rgba(29, 31, 35, 255);
         let header = Color::from_rgba(38, 40, 45, 255);
         let panel = Color::from_rgba(45, 47, 53, 255);
         let panel_dark = Color::from_rgba(34, 36, 41, 255);
