@@ -122,6 +122,13 @@ fn add_vertex_ref(vertices: &mut Vec<Vec3>, point: Vec3) -> usize {\n    let ind
         }
     }
 
+    pub fn cycle_bevel_segments(&mut self) {
+        if let Some(Modifier::Bevel { width, segments }) = self.modifiers.iter_mut().find(|m| matches!(m, Modifier::Bevel { .. })) {
+            *segments = if *segments >= 6 { 1 } else { *segments + 1 };
+            *width = width.clamp(0.001, 0.49);
+        }
+    }
+
     fn apply_bevel(&mut self, width: f32, segments: u8) {
         if self.faces.len() < 4 || self.vertices.is_empty() { return; }
         let width = width.max(0.0001);
