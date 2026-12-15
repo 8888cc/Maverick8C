@@ -74,14 +74,20 @@ impl WorkspaceUi {
         if self.show_display_settings {
                 if self.hit(raw, w - 330.0, 90.0, 36.0, 32.0) {
                     self.ui_scale = (self.ui_scale - 0.05).clamp(0.55, 1.6);
-                } else if self.hit(raw, w - 285.0, 90.0, 36.0, 32.0) {
+                } else if self.hit(raw, w - 265.0, 90.0, 36.0, 32.0) {
                     self.ui_scale = (self.ui_scale + 0.05).clamp(0.55, 1.6);
-                } else if self.hit(raw, w - 330.0, 140.0, 85.0, 30.0) {
+                } else if self.hit(raw, w - 350.0, 140.0, 70.0, 30.0) {
                     self.ui_scale = 0.75;
-                } else if self.hit(raw, w - 235.0, 140.0, 85.0, 30.0) {
+                } else if self.hit(raw, w - 250.0, 140.0, 70.0, 30.0) {
                     self.ui_scale = 1.0;
-                } else if self.hit(raw, w - 140.0, 140.0, 85.0, 30.0) {
+                } else if self.hit(raw, w - 150.0, 140.0, 70.0, 30.0) {
                     self.ui_scale = 1.25;
+                } else if !cfg!(target_os = "android") && self.hit(raw, w - 350.0, 220.0, 90.0, 30.0) {
+                    request_new_screen_size(1280.0, 720.0);
+                } else if !cfg!(target_os = "android") && self.hit(raw, w - 250.0, 220.0, 90.0, 30.0) {
+                    request_new_screen_size(1600.0, 900.0);
+                } else if !cfg!(target_os = "android") && self.hit(raw, w - 150.0, 220.0, 90.0, 30.0) {
+                    request_new_screen_size(1920.0, 1080.0);
                 } else if self.hit(raw, w - 50.0, 14.0, 36.0, 30.0) {
                     self.show_display_settings = false;
                 }
@@ -229,16 +235,25 @@ impl WorkspaceUi {
             draw_rectangle(0.0, 0.0, w*s, h*s, Color::from_rgba(0, 0, 0, 145));
             let x = w - 370.0;
             let y = 70.0;
-            draw_rectangle(x*s, y*s, 350.0*s, 140.0*s, panel);
-            draw_rectangle_lines(x*s, y*s, 350.0*s, 140.0*s, 1.0*s, border);
+            draw_rectangle(x*s, y*s, 350.0*s, 205.0*s, panel);
+            draw_rectangle_lines(x*s, y*s, 350.0*s, 205.0*s, 1.0*s, border);
             draw_text("DISPLAY SETTINGS", (x + 14.0)*s, (y + 24.0)*s, 14.0*s, fg);
             draw_text("UI Scale", (x + 14.0)*s, (y + 58.0)*s, 12.0*s, muted);
             draw_text("−", (w - 330.0)*s, (y + 57.0)*s, 20.0*s, fg);
             draw_text(&format!("{:.0}%", self.ui_scale * 100.0), (w - 285.0)*s, (y + 57.0)*s, 13.0*s, fg);
             draw_text("+", (w - 255.0)*s, (y + 57.0)*s, 20.0*s, fg);
-            draw_text("75%", (w - 325.0)*s, (y + 100.0)*s, 11.0*s, muted);
+            draw_text("75%", (w - 330.0)*s, (y + 100.0)*s, 11.0*s, muted);
             draw_text("100%", (w - 230.0)*s, (y + 100.0)*s, 11.0*s, muted);
             draw_text("125%", (w - 130.0)*s, (y + 100.0)*s, 11.0*s, muted);
+            draw_text("Window size", (x + 14.0)*s, (y + 145.0)*s, 12.0*s, muted);
+            if cfg!(target_os = "android") {
+                draw_text("Controlled by device display settings", (x + 14.0)*s, (y + 178.0)*s, 10.0*s, muted);
+            } else {
+                for (bx, label) in [(w - 350.0, "1280×720"), (w - 250.0, "1600×900"), (w - 150.0, "1920×1080")] {
+                    draw_rectangle(bx*s, (y + 158.0)*s, 88.0*s, 30.0*s, panel_dark);
+                    draw_text(label, (bx + 7.0)*s, (y + 178.0)*s, 10.0*s, fg);
+                }
+            }
             draw_text("×", (w - 42.0)*s, (y + 22.0)*s, 18.0*s, fg);
         }
     }
