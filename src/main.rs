@@ -423,13 +423,19 @@ async fn main() {
         } else if !file_browser.active && control_for_file && is_key_pressed(KeyCode::E) {
             file_browser.open(file_browser::BrowserMode::Export);
         }
-        let ui_consumed_input = if file_browser.active {
+        let mut ui_consumed_input = if file_browser.active {
             file_browser.handle_input(&mut objects, &mut selected_object)
         } else {
             workspace_ui.handle_input()
         };
-        if workspace_ui.selected_object < objects.len() {
+        if let Some(request) = workspace_ui.file_request.take() {
+            file_browser.open(if request == 1 { file_browser::BrowserMode::Import } else { file_browser::BrowserMode::Export });
+            ui_consumed_input = true;
+        }
+        if workspace_ui.selected_object < objects.len() && !file_browser.active {
             selected_object = workspace_ui.selected_object;
+        } else {
+            workspace_ui.selected_object = selected_object;
         }
         let control_down = is_key_down(KeyCode::LeftControl) || is_key_down(KeyCode::RightControl);
         let shift_down = is_key_down(KeyCode::LeftShift) || is_key_down(KeyCode::RightShift);
