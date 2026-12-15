@@ -152,6 +152,11 @@ impl WorkspaceUi {
             self.shading = [ViewportShading::Wireframe, ViewportShading::Solid, ViewportShading::MaterialPreview, ViewportShading::Textured][mode];
             return true;
         }
+        // Compact viewport Add button remains reachable on touch-only devices.
+        if p.y >= 112.0 && p.y <= 144.0 && p.x >= 68.0 && p.x <= 160.0 {
+            self.file_request = Some(5);
+            return true;
+        }
         // Timeline header toggle.
         if p.y >= h - 180.0 && p.y <= h - 140.0 {
             self.show_timeline = !self.show_timeline;
@@ -224,7 +229,7 @@ impl WorkspaceUi {
             draw_rectangle(bx*s, 79.0*s, 61.0*s, 27.0*s, if active { Color::from_rgba(75, 61, 48, 255) } else { panel_dark });
             draw_text(mode.label(), (bx + 5.0)*s, 97.0*s, 9.5*s, if active { accent } else { muted });
         }
-        draw_text("Global", 76.0*s, 128.0*s, 10.0*s, muted);
+        draw_text("Add  +", 76.0*s, 128.0*s, 11.0*s, accent);
 
         // Outliner and Properties occupy a docked right column on desktop widths.
         if self.show_outliner && side_w > 0.0 {
