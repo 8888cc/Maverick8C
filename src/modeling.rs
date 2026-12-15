@@ -24,6 +24,14 @@ impl Modifier {
     }
 }
 
+#[derive(Clone, Debug)]
+pub struct Bone {
+    pub name: String,
+    pub head: Vec3,
+    pub tail: Vec3,
+    pub parent: Option<usize>,
+}
+
 #[derive(Clone)]
 pub struct ModelingMesh {
     pub vertices: Vec<Vec3>,
@@ -37,6 +45,9 @@ pub struct ModelingMesh {
     pub component_mode: ComponentMode,
     pub edit_selection: bool,
     pub modifiers: Vec<Modifier>,
+    /// Skeleton bones stored in mesh-local coordinates.
+    pub bones: Vec<Bone>,
+    pub selected_bone: Option<usize>,
 }
 
 impl Default for ModelingMesh {
@@ -59,6 +70,8 @@ impl Default for ModelingMesh {
             component_mode: ComponentMode::Face,
             edit_selection: false,
             modifiers: Vec::new(),
+            bones: Vec::new(),
+            selected_bone: None,
         }
     }
 }
@@ -392,6 +405,34 @@ impl ModelingMesh {
         self.selected_edge = None;
     }
 
+    /// Create a starter humanoid armature in this object's local space.
+    /// Bone endpoints are kept in local coordinates so object transforms remain intact.
+    pub fn add_humanoid_armature(&mut self) {
+        self.bones = vec![
+            Bone { name: "Root".into(), head: vec3(0.0, -0.95, 0.0), tail: vec3(0.0, -0.65, 0.0), parent: None },
+            Bone { name: "Spine".into(), head: vec3(0.0, -0.65, 0.0), tail: vec3(0.0, 0.15, 0.0), parent: Some(0) },
+            Bone { name: "Neck".into(), head: vec3(0.0, 0.15, 0.0), tail: vec3(0.0, 0.38, 0.0), parent: Some(1) },
+            Bone { name: "Head".into(), head: vec3(0.0, 0.38, 0.0), tail: vec3(0.0, 0.78, 0.0), parent: Some(2) },
+            Bone { name: "UpperArm.L".into(), head: vec3(-0.08, 0.08, 0.0), tail: vec3(-0.55, -0.02, 0.0), parent: Some(1) },
+            Bone { name: "Forearm.L".into(), head: vec3(-0.55, -0.02, 0.0), tail: vec3(-0.88, -0.25, 0.0), parent: Some(4) },
+            Bone { name: "UpperArm.R".into(), head: vec3(0.08, 0.08, 0.0), tail: vec3(0.55, -0.02, 0.0), parent: Some(1) },
+            Bone { name: "Forearm.R".into(), head: vec3(0.55, -0.02, 0.0), tail: vec3(0.88, -0.25, 0.0), parent: Some(6) },
+            Bone { name: "Thigh.L".into(), head: vec3(-0.12, -0.55, 0.0), tail: vec3(-0.22, -1.05, 0.0), parent: Some(0) },
+            Bone { name: "Shin.L".into(), head: vec3(-0.22, -1.05, 0.0), tail: vec3(-0.22, -1.48, 0.0), parent: Some(8) },
+            Bone { name: "Thigh.R".into(), head: vec3(0.12, -0.55, 0.0), tail: vec3(0.22, -1.05, 0.0), parent: Some(0) },
+            Bone { name: "Shin.R".into(), head: vec3(0.22, -1.05, 0.0), tail: vec3(0.22, -1.48, 0.0), parent: Some(10) },
+        ];
+        self.selected_bone = Some(1);
+    }
+
+    fn world_point(&self, point: Vec3) -> Vec3 {
+        let mut p = point * self.scale;
+        p = Quat::from_rotation_x(self.rotation.x) * p;
+        p = Quat::from_rotation_y(self.rotation.y) * p;
+        p = Quat::from_rotation_z(self.rotation.z) * p;
+        p + self.location
+    }
+
     pub fn world_vertex(&self, index: usize) -> Vec3 {
         let mut p = self.vertices[index] * self.scale;
         p = Quat::from_rotation_x(self.rotation.x) * p;
@@ -681,6 +722,15 @@ impl ModelingMesh {
                 draw_line_3d(points[i],points[(i+1)%points.len()],
                     if edit_mode && selected { YELLOW } else if shading == ViewportShading::Wireframe { Color::from_rgba(205, 215, 226, 255) } else { Color::from_rgba(24,29,36,255) });
             }
+        }
+        // Armature overlay: octahedral-style bone lines and visible joint handles.
+        for (index, bone) in self.bones.iter().enumerate() {
+            let head = self.world_point(bone.head);
+            let tail = self.world_point(bone.tail);
+            let color = if self.selected_bone == Some(index) { YELLOW } else { Color::from_rgba(90, 190, 255, 255) };
+            draw_line_3d(head, tail, color);
+            draw_sphere(head, 0.045, None, color);
+            draw_sphere(tail, 0.055, None, color);
         }
         if edit_mode {
             match self.component_mode {
