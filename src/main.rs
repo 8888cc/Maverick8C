@@ -447,21 +447,59 @@ async fn main() {
             workspace_ui.handle_input()
         };
         if let Some(request) = workspace_ui.file_request.take() {
-            if cfg!(target_os = "android") {
-                if request == 1 {
-                    if !android_saf::open_document() { project_status = String::from("Android document picker is unavailable."); }
-                } else {
-                    match file_browser::export_mesh_bytes(&objects, "model.obj") {
-                        Ok(bytes) => {
-                            if !android_saf::create_document(bytes, "model.obj", "application/octet-stream") {
-                                project_status = String::from("Android export picker is unavailable.");
-                            }
+            match request {
+                1 | 4 => {
+                    if cfg!(target_os = "android") {
+                        if !android_saf::open_document() { project_status = String::from("Android document picker is unavailable."); }
+                    } else if request == 1 {
+                        file_browser.open(file_browser::BrowserMode::Import);
+                    } else {
+                        match macroquad::file::load_file(PROJECT_PATH).await {
+                            Ok(bytes) => match project::decode(&bytes) {
+                                Ok((loaded_objects, loaded_selection)) => {
+                                    objects = loaded_objects;
+                                    selected_object = loaded_selection;
+                                    workspace_ui.selected_object = selected_object;
+                                    cube_selected = true;
+                                    undo_history.clear();
+                                    redo_history.clear();
+                                    project_status = format!("Opened {}", PROJECT_PATH);
+                                }
+                                Err(error) => project_status = format!("Open failed: {}", error),
+                            },
+                            Err(error) => project_status = format!("Open failed: {}", error),
                         }
-                        Err(error) => project_status = error,
                     }
                 }
-            } else {
-                file_browser.open(if request == 1 { file_browser::BrowserMode::Import } else { file_browser::BrowserMode::Export });
+                2 => {
+                    if cfg!(target_os = "android") {
+                        match file_browser::export_mesh_bytes(&objects, "model.obj") {
+                            Ok(bytes) => {
+                                if !android_saf::create_document(bytes, "model.obj", "application/octet-stream") {
+                                    project_status = String::from("Android export picker is unavailable.");
+                                }
+                            }
+                            Err(error) => project_status = error,
+                        }
+                    } else {
+                        file_browser.open(file_browser::BrowserMode::Export);
+                    }
+                }
+                3 => {
+                    match project::encode(&objects, selected_object) {
+                        Ok(bytes) if cfg!(target_os = "android") => {
+                            if !android_saf::create_document(bytes, "untitled.mavz", "application/json") {
+                                project_status = String::from("Android save picker is unavailable.");
+                            }
+                        }
+                        Ok(bytes) => match std::fs::write(PROJECT_PATH, &bytes) {
+                            Ok(()) => project_status = format!("Saved {}", PROJECT_PATH),
+                            Err(error) => project_status = format!("Save failed: {}", error),
+                        },
+                        Err(error) => project_status = format!("Save failed: {}", error),
+                    }
+                }
+                _ => {}
             }
             ui_consumed_input = true;
         }
@@ -469,6 +507,20 @@ async fn main() {
         if cfg!(target_os = "android") {
             if let Some(result) = android_saf::take_import_result() {
                 match result {
+                    Ok((bytes, display_name)) if display_name.to_ascii_lowercase().ends_with(".mavz") => {
+                        match project::decode(&bytes) {
+                            Ok((loaded_objects, loaded_selection)) => {
+                                objects = loaded_objects;
+                                selected_object = loaded_selection;
+                                workspace_ui.selected_object = selected_object;
+                                cube_selected = true;
+                                undo_history.clear();
+                                redo_history.clear();
+                                project_status = format!("Opened project {}", display_name);
+                            }
+                            Err(error) => project_status = format!("Open failed: {}", error),
+                        }
+                    }
                     Ok((bytes, display_name)) => match file_browser::import_mesh_bytes(&bytes, &display_name) {
                         Ok(mut imported) if !imported.is_empty() => {
                             let count = imported.len();
@@ -501,6 +553,11 @@ async fn main() {
         let alt_down = is_key_down(KeyCode::LeftAlt) || is_key_down(KeyCode::RightAlt);
 if control_down && shift_down && is_key_pressed(KeyCode::S) {
             match project::encode(&objects, selected_object) {
+                Ok(bytes) if cfg!(target_os = "android") => {
+                    if !android_saf::create_document(bytes, "untitled.mavz", "application/json") {
+                        project_status = String::from("Android save picker is unavailable.");
+                    }
+                }
                 Ok(bytes) => match std::fs::write(PROJECT_PATH, &bytes) {
                     Ok(()) => project_status = format!("Saved {}", PROJECT_PATH),
                     Err(error) => project_status = format!("Save failed: {}", error),
@@ -508,20 +565,24 @@ if control_down && shift_down && is_key_pressed(KeyCode::S) {
                 Err(error) => project_status = format!("Save failed: {}", error),
             }
         } else if control_down && is_key_pressed(KeyCode::O) {
-            match macroquad::file::load_file(PROJECT_PATH).await {
-                Ok(bytes) => match project::decode(&bytes) {
-                    Ok((loaded_objects, loaded_selection)) => {
-                        objects = loaded_objects;
-                        selected_object = loaded_selection;
-                        workspace_ui.selected_object = selected_object;
-                        cube_selected = true;
-                        undo_history.clear();
-                        redo_history.clear();
-                        project_status = format!("Opened {}", PROJECT_PATH);
-                    }
+            if cfg!(target_os = "android") {
+                if !android_saf::open_document() { project_status = String::from("Android document picker is unavailable."); }
+            } else {
+                match macroquad::file::load_file(PROJECT_PATH).await {
+                    Ok(bytes) => match project::decode(&bytes) {
+                        Ok((loaded_objects, loaded_selection)) => {
+                            objects = loaded_objects;
+                            selected_object = loaded_selection;
+                            workspace_ui.selected_object = selected_object;
+                            cube_selected = true;
+                            undo_history.clear();
+                            redo_history.clear();
+                            project_status = format!("Opened {}", PROJECT_PATH);
+                        }
+                        Err(error) => project_status = format!("Open failed: {}", error),
+                    },
                     Err(error) => project_status = format!("Open failed: {}", error),
-                },
-                Err(error) => project_status = format!("Open failed: {}", error),
+                }
             }
         } else if control_down && is_key_pressed(KeyCode::Z) {
             if let Some(previous) = undo_history.pop() {
