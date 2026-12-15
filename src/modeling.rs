@@ -10,6 +10,7 @@ pub enum Modifier {
     Mirror { x: bool, y: bool, z: bool },
     Subdivision { levels: u8 },
     Boolean { operation: BooleanOperation, vertices: Vec<Vec3>, faces: Vec<Vec<usize>> },
+    Bevel { width: f32, segments: u8 },
 }
 
 impl Modifier {
@@ -18,6 +19,7 @@ impl Modifier {
             Self::Mirror { x, y, z } => format!("Mirror [{}{}{}]", if *x {"X"} else {""}, if *y {"Y"} else {""}, if *z {"Z"} else {""}),
             Self::Subdivision { levels } => format!("Subdivision ({} level{})", levels, if *levels == 1 { "" } else { "s" }),
             Self::Boolean { operation, .. } => format!("Boolean ({})", match operation { BooleanOperation::Union => "Union", BooleanOperation::Difference => "Difference", BooleanOperation::Intersect => "Intersect" }),
+            Self::Bevel { width, segments } => format!("Bevel ({:.2}, {} segments)", width, segments),
         }
     }
 }
@@ -80,6 +82,9 @@ impl ModelingMesh {
                         result.selected_edge = None;
                     }
                 }
+                Modifier::Bevel { width, segments } => {
+                    result.apply_bevel(*width, *segments);
+                }
             }
         }
         result.modifiers.clear();
@@ -99,6 +104,136 @@ impl ModelingMesh {
             self.modifiers.remove(index);
         } else {
             self.modifiers.push(Modifier::Subdivision { levels: levels.clamp(1, 3) });
+        }
+    }
+
+    pub fn set_bevel(&mut self, width: f32, segments: u8) {
+        let width = width.clamp(0.001, 0.49);
+        let segments = segments.clamp(1, 8);
+        if let Some(modifier) = self.modifiers.iter_mut().find(|m| matches!(m, Modifier::Bevel { .. })) {
+            *modifier = Modifier::Bevel { width, segments };
+        } else {
+            self.modifiers.push(Modifier::Bevel { width, segments });
+        }
+    }
+
+    pub fn toggle_bevel(&mut self) {
+        if let Some(index) = self.modifiers.iter().position(|m| matches!(m, Modifier::Bevel { .. })) {
+            self.modifiers.remove(index);
+        } else {
+            self.set_bevel(0.12, 2);
+        }
+    }
+
+    pub fn adjust_bevel_width(&mut self, delta: f32) {
+        if let Some(Modifier::Bevel { width, .. }) = self.modifiers.iter_mut().find(|m| matches!(m, Modifier::Bevel { .. })) {
+            *width = (*width + delta).clamp(0.001, 0.49);
+        }
+    }
+
+    pub fn cycle_bevel_segments(&mut self) {
+        if let Some(Modifier::Bevel { width, segments }) = self.modifiers.iter_mut().find(|m| matches!(m, Modifier::Bevel { .. })) {
+            *segments = if *segments >= 6 { 1 } else { *segments + 1 };
+            *width = (*width).clamp(0.001, 0.49);
+        }
+    }
+
+    fn apply_bevel(&mut self, width: f32, segments: u8) {
+        if self.faces.len() < 4 || self.vertices.is_empty() { return; }
+        let width = width.max(0.0001);
+        let mut vertices = Vec::<Vec3>::new();
+        let mut faces = Vec::<Vec<usize>>::new();
+        let mut edge_owners = std::collections::HashMap::<(usize, usize), Vec<(usize, usize, Vec3, Vec3)>>::new();
+        let mut corner_points = std::collections::HashMap::<usize, Vec<Vec3>>::new();
+
+        for face in &self.faces {
+            if face.len() < 3 { continue; }
+            let face_center = face.iter().fold(Vec3::ZERO, |sum, &index| sum + self.vertices[index]) / face.len() as f32;
+            let face_normal = (self.vertices[face[1]] - self.vertices[face[0]])
+                .cross(self.vertices[face[2]] - self.vertices[face[0]]).normalize_or_zero();
+            let mut inset_face = Vec::with_capacity(face.len() * 2);
+            for i in 0..face.len() {
+                let a = face[i];
+                let b = face[(i + 1) % face.len()];
+                let pa = self.vertices[a];
+                let pb = self.vertices[b];
+                let length = pa.distance(pb);
+                if length <= 1.0e-6 { continue; }
+                let d = width.min(length * 0.45);
+                let edge_mid = (pa + pb) * 0.5;
+                let inward = (face_center - edge_mid).normalize_or_zero();
+                let near_a = pa.lerp(pb, d / length) + inward * d;
+                let near_b = pb.lerp(pa, d / length) + inward * d;
+                let ia = vertices.len(); vertices.push(near_a);
+                let ib = vertices.len(); vertices.push(near_b);
+                inset_face.push(ia); inset_face.push(ib);
+                let key = (a.min(b), a.max(b));
+                let (at_min, at_max) = if a < b { (ia, ib) } else { (ib, ia) };
+                edge_owners.entry(key).or_default().push((at_min, at_max, inward, face_normal));
+                corner_points.entry(a).or_default().push(near_a);
+                corner_points.entry(b).or_default().push(near_b);
+            }
+            if inset_face.len() >= 3 { faces.push(inset_face); }
+        }
+
+        // Bridge the two face-side cuts of every manifold edge. Extra segments
+        // provide a controllable rounded bevel profile.
+        for (key, owners) in &edge_owners {
+            if owners.len() != 2 { continue; }
+            if owners[0].3.dot(owners[1].3).abs() > 0.999 { continue; }
+            let (a0, b0, inward0, _) = owners[0];
+            let (a1, b1, inward1, _) = owners[1];
+            let count = segments.clamp(1, 8) as usize;
+            let edge_a = self.vertices[key.0];
+            let edge_b = self.vertices[key.1];
+            let edge = (edge_b - edge_a).normalize_or_zero();
+            let angle = edge.dot(inward0.cross(inward1)).atan2(inward0.dot(inward1));
+            let d = width.min(edge_a.distance(edge_b) * 0.45);
+            let mut previous = [a0, b0];
+            for step in 1..=count {
+                let t = step as f32 / count as f32;
+                let next = if step == count {
+                    [a1, b1]
+                } else {
+                    let radial = Quat::from_axis_angle(edge, angle * t) * inward0;
+                    let pa = edge_a.lerp(edge_b, d / edge_a.distance(edge_b)) + radial * d;
+                    let pb = edge_b.lerp(edge_a, d / edge_a.distance(edge_b)) + radial * d;
+                    let ia = vertices.len(); vertices.push(pa);
+                    let ib = vertices.len(); vertices.push(pb);
+                    [ia, ib]
+                };
+                faces.push(vec![previous[0], previous[1], next[1], next[0]]);
+                previous = next;
+            }
+        }
+
+        // Close each original vertex with a cap made from its surrounding cuts.
+        for (original, points) in corner_points {
+            if points.len() < 3 { continue; }
+            let center = self.vertices[original];
+            let normal = points.iter().fold(Vec3::ZERO, |sum, p| sum + (*p - center).normalize_or_zero()).normalize_or_zero();
+            let axis = (points[0] - center).normalize_or_zero();
+            let tangent = normal.cross(axis).normalize_or_zero();
+            let mut ordered = points;
+            ordered.sort_by(|a, b| {
+                let va = *a - center; let vb = *b - center;
+                tangent.dot(va).atan2(axis.dot(va)).total_cmp(&tangent.dot(vb).atan2(axis.dot(vb)))
+            });
+            let mut cap = Vec::new();
+            for point in ordered {
+                let index = vertices.iter().position(|v| v.distance_squared(point) < 1.0e-10)
+                    .unwrap_or_else(|| { let i = vertices.len(); vertices.push(point); i });
+                if cap.last() != Some(&index) { cap.push(index); }
+            }
+            if cap.len() >= 3 { faces.push(cap); }
+        }
+
+        if !faces.is_empty() {
+            self.vertices = vertices;
+            self.faces = faces;
+            self.selected_face = 0;
+            self.selected_vertex = None;
+            self.selected_edge = None;
         }
     }
 

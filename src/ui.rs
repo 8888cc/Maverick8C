@@ -171,7 +171,6 @@ impl WorkspaceUi {
         let w = screen_width() / self.ui_scale;
         let h = screen_height() / self.ui_scale;
         let s = self.ui_scale;
-        let bg = Color::from_rgba(29, 31, 35, 255);
         let header = Color::from_rgba(38, 40, 45, 255);
         let panel = Color::from_rgba(45, 47, 53, 255);
         let panel_dark = Color::from_rgba(34, 36, 41, 255);
@@ -260,9 +259,10 @@ impl WorkspaceUi {
                         draw_text(&format!("{}  {}", index + 1, modifier), (x + 12.0)*s, (y + 350.0 + index as f32 * 24.0)*s, 10.0*s, fg);
                     }
                 }
-                draw_text("Shift+M Mirror  |  Ctrl+1/2 Subdivide", (x + 12.0)*s, (h - 84.0)*s, 9.0*s, muted);
-                draw_text("Ctrl+B Union  |  Ctrl+Shift+B Difference", (x + 12.0)*s, (h - 62.0)*s, 8.5*s, muted);
-                draw_text("Ctrl+Alt+B Intersect", (x + 12.0)*s, (h - 42.0)*s, 9.0*s, muted);
+                draw_text("Shift+M Mirror  |  Ctrl+1/2 Subdivide", (x + 12.0)*s, (h - 104.0)*s, 8.5*s, muted);
+                draw_text("Ctrl+B Union  |  Ctrl+Shift+B Difference", (x + 12.0)*s, (h - 84.0)*s, 8.0*s, muted);
+                draw_text("Ctrl+Alt+B Intersect  |  Ctrl+Shift+V Bevel", (x + 12.0)*s, (h - 64.0)*s, 7.5*s, muted);
+                draw_text("Ctrl+Alt+V Segments  |  Ctrl+Shift+↑/↓ Width", (x + 12.0)*s, (h - 44.0)*s, 7.5*s, muted);
             }
             draw_text("Transform", (x + 12.0)*s, (y + 324.0)*s, 13.0*s, fg);
             draw_text("Location     X  0.000", (x + 12.0)*s, (y + 352.0)*s, 11.0*s, muted);
