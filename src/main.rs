@@ -2,10 +2,13 @@ use macroquad::prelude::*;
 use std::collections::HashMap;
 mod ui;
 mod modeling;
-mod csg;\nmod project;
+mod csg;
+mod project;
 use ui::{WorkspaceUi, Tool};
 use modeling::{ModelingMesh, ComponentMode};
-use csg::BooleanOperation;\n\nconst PROJECT_PATH: &str = "untitled.mavz";
+use csg::BooleanOperation;
+
+const PROJECT_PATH: &str = "untitled.mavz";
 
 const CUBE_HALF: f32 = 1.0;
 const GRID_EXTENT: i32 = 20;
@@ -403,7 +406,8 @@ async fn main() {
     let mut gizmo_drag: Option<(usize, Vec2, Vec2)> = None;
     let mut add_menu_open = false;
     let mut inset_active = false;
-    let mut inset_amount = 0.15;\n    let mut project_status = String::from("Unsaved project");
+    let mut inset_amount = 0.15;
+    let mut project_status = String::from("Unsaved project");
 
     loop {
         clear_background(Color::from_rgba(29, 33, 39, 255));
@@ -685,7 +689,8 @@ async fn main() {
         if cube_selected && !workspace_ui.edit_mode && workspace_ui.active_tool != Tool::Select {
             draw_transform_gizmo(camera, objects[selected_object].location);
         }
-        draw_text(&project_status, 14.0, screen_height() - 54.0, 13.0, LIGHTGRAY);\n        if !numeric_entry.is_empty() {
+        draw_text(&project_status, 14.0, screen_height() - 54.0, 13.0, LIGHTGRAY);
+        if !numeric_entry.is_empty() {
             draw_numeric_entry(&numeric_entry, transform_axis, workspace_ui.active_tool);
         }
         next_frame().await;
