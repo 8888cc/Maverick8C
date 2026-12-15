@@ -2,10 +2,10 @@ use macroquad::prelude::{vec3, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::csg::BooleanOperation;
-use crate::modeling::{ComponentMode, ModelingMesh, Modifier};
+use crate::modeling::{Bone, ComponentMode, ModelingMesh, Modifier};
 
 const FORMAT_ID: &str = "MAVERICK-8C-PROJECT";
-const FORMAT_VERSION: u32 = 1;
+const FORMAT_VERSION: u32 = 2;
 const MAX_OBJECTS: usize = 10_000;
 const MAX_VERTICES_PER_OBJECT: usize = 1_000_000;
 const MAX_FACES_PER_OBJECT: usize = 1_000_000;
@@ -29,6 +29,18 @@ struct MeshFile {
     component_mode: String,
     edit_selection: bool,
     modifiers: Vec<ModifierFile>,
+    #[serde(default)]
+    bones: Vec<BoneFile>,
+    #[serde(default)]
+    selected_bone: Option<usize>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct BoneFile {
+    name: String,
+    head: [f32; 3],
+    tail: [f32; 3],
+    parent: Option<usize>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -109,6 +121,13 @@ impl From<&ModelingMesh> for MeshFile {
             }.to_string(),
             edit_selection: mesh.edit_selection,
             modifiers: mesh.modifiers.iter().map(modifier_to_file).collect(),
+            bones: mesh.bones.iter().map(|bone| BoneFile {
+                name: bone.name.clone(),
+                head: vector(bone.head),
+                tail: vector(bone.tail),
+                parent: bone.parent,
+            }).collect(),
+            selected_bone: mesh.selected_bone,
         }
     }
 }
@@ -126,6 +145,28 @@ impl TryFrom<MeshFile> for ModelingMesh {
             _ => return Err("Project contains an unknown component selection mode".into()),
         };
         let modifiers = file.modifiers.into_iter().map(modifier_from_file).collect::<Result<Vec<_>, _>>()?;
+        if file.bones.len() > 512 { return Err("Project armature has too many bones".into()); }
+        for (index, bone) in file.bones.iter().enumerate() {
+            if bone.name.trim().is_empty() || bone.name.len() > 128 {
+                return Err("Project contains an invalid bone name".into());
+            }
+            if !bone.head.iter().chain(bone.tail.iter()).all(|v| v.is_finite()) {
+                return Err("Project contains a bone with non-finite coordinates".into());
+            }
+            if point(bone.head).distance_squared(point(bone.tail)) < 1.0e-10 {
+                return Err("Project contains a zero-length bone".into());
+            }
+            if bone.parent.map_or(false, |parent| parent >= file.bones.len() || parent == index) {
+                return Err("Project contains an invalid bone parent".into());
+            }
+        }
+        let selected_bone = file.selected_bone.filter(|index| *index < file.bones.len());
+        let bones = file.bones.into_iter().map(|bone| Bone {
+            name: bone.name,
+            head: point(bone.head),
+            tail: point(bone.tail),
+            parent: bone.parent,
+        }).collect();
         Ok(Self {
             vertices: file.vertices.into_iter().map(point).collect(),
             faces: file.faces,
@@ -138,6 +179,8 @@ impl TryFrom<MeshFile> for ModelingMesh {
             component_mode,
             edit_selection: file.edit_selection,
             modifiers,
+            bones,
+            selected_bone,
         })
     }
 }
@@ -161,8 +204,8 @@ pub fn decode(bytes: &[u8]) -> Result<(Vec<ModelingMesh>, usize), String> {
     let file: ProjectFile = serde_json::from_slice(bytes)
         .map_err(|error| format!("Invalid .mavz project: {error}"))?;
     if file.format != FORMAT_ID { return Err("This file is not a Maverick-8C project".into()); }
-    if file.version != FORMAT_VERSION {
-        return Err(format!("Unsupported .mavz version {} (supported: {})", file.version, FORMAT_VERSION));
+    if !(1..=FORMAT_VERSION).contains(&file.version) {
+        return Err(format!("Unsupported .mavz version {} (supported: 1-{})", file.version, FORMAT_VERSION));
     }
     if file.objects.is_empty() || file.objects.len() > MAX_OBJECTS {
         return Err("Project object count is outside the supported range".into());
