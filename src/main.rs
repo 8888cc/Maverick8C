@@ -885,6 +885,10 @@ if control_down && shift_down && is_key_pressed(KeyCode::S) {
                 }
             }
             if cfg!(target_os = "android") {
+                if workspace_ui.weight_paint_mode && touches().iter().any(|touch| touch.phase == TouchPhase::Ended) {
+                    push_undo(&mut undo_history, &objects);
+                    redo_history.clear();
+                }
                 handle_touch_input(&mut camera, &mut input, &mut cube_selected, workspace_ui.edit_mode, workspace_ui.armature_edit_mode, workspace_ui.pose_mode, workspace_ui.weight_paint_mode, &mut objects[selected_object]);
             } else {
                 let (mx, my) = mouse_position();
@@ -913,6 +917,10 @@ if control_down && shift_down && is_key_pressed(KeyCode::S) {
                         gizmo_drag = None;
                     }
                 } else {
+                    if workspace_ui.weight_paint_mode && is_mouse_button_pressed(MouseButton::Left) {
+                        push_undo(&mut undo_history, &objects);
+                        redo_history.clear();
+                    }
                     handle_desktop_input(&mut camera, &mut input, &mut cube_selected, workspace_ui.edit_mode, workspace_ui.armature_edit_mode, workspace_ui.pose_mode, workspace_ui.weight_paint_mode, &mut objects[selected_object]);
                 }
             }
