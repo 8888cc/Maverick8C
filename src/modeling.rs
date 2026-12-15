@@ -194,7 +194,10 @@ impl ModelingMesh {
                         for i in 0..face.len() {
                             let a=self.world_vertex(face[i]);
                             let b=self.world_vertex(face[(i+1)%face.len()]);
-                            draw_line_3d(a,b,ORANGE);
+                            let mut edge=(face[i],face[(i+1)%face.len()]);
+                            if edge.0>edge.1 { edge=(edge.1,edge.0); }
+                            let color=if self.selected_edge==Some(edge) { YELLOW } else { ORANGE };
+                            draw_line_3d(a,b,color);
                         }
                     }
                 },
