@@ -467,7 +467,8 @@ impl ModelingMesh {
         let mut selected = None;
         for (index, bone) in self.bones.iter().enumerate() {
             let head = self.world_point(bone.head);
-            let tail = self.world_point(bone.tail);
+            let tail_local = bone.head + Quat::from_rotation_z(bone.pose_rotation) * (bone.tail - bone.head);
+            let tail = self.world_point(tail_local);
             let (distance, depth) = ray_segment_distance(origin, dir, head, tail);
             let threshold = (depth * 0.018).clamp(0.07, 0.2);
             if depth > 0.0 && distance < threshold && depth < best {
@@ -506,7 +507,7 @@ impl ModelingMesh {
         self.bones.remove(index);
         for influences in &mut self.vertex_weights {
             influences.retain(|entry| entry.bone != index);
-            for entry in influences { if entry.bone > index { entry.bone -= 1; } }
+            for entry in influences.iter_mut() { if entry.bone > index { entry.bone -= 1; } }
             let total: f32 = influences.iter().map(|entry| entry.weight).sum();
             if total > 1.0e-6 { for entry in influences { entry.weight /= total; } }
         }
