@@ -32,8 +32,19 @@ cargo run
 
 ## Project direction
 
-The viewport is being built as the foundation for object editing, mesh selection, transforms, and the mobile modeling workflow. Android packaging and device-level performance validation are subsequent setup tasks; this initial commit is the interactive rendering prototype, not a finished Android release.
+The viewport is being built as the foundation for object editing, mesh selection, transforms, and the mobile modeling workflow. Android packaging and device-level performance validation are still in progress; this is not yet a finished Android release.
 
+## Android integration
+
+The repository now includes Miniquad Java-injection configuration and an Android Storage Access Framework adapter under `java/`. The adapter is designed to open user-selected documents and create destination documents without broad storage permissions.
+
+The Android adapter is infrastructure only at this stage: the Rust JNI callbacks and the File menu integration are the next implementation step. Until those are connected, the existing in-app file browser remains the active import/export workflow.
+
+An Android APK build can be run with the Miniquad-compatible `cargo-quad-apk` toolchain:
+
+```sh
+cargo quad-apk build --release --target aarch64-linux-android
+```
 
 ## Workspace UI
 
