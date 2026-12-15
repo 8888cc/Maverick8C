@@ -499,6 +499,7 @@ async fn main() {
                         Err(error) => project_status = format!("Save failed: {}", error),
                     }
                 }
+                5 => add_menu_open = true,
                 _ => {}
             }
             ui_consumed_input = true;
@@ -603,7 +604,24 @@ if control_down && shift_down && is_key_pressed(KeyCode::S) {
                 else if is_key_pressed(KeyCode::Key2) { Some(2) }
                 else if is_key_pressed(KeyCode::Key3) { Some(3) }
                 else { None };
-            let add_armature = is_key_pressed(KeyCode::Key4);
+            let mut add_choice = None;
+            if is_mouse_button_pressed(MouseButton::Left) {
+                let (x, y) = mouse_position();
+                if x >= 24.0 && x <= 284.0 && y >= 150.0 && y <= 290.0 {
+                    add_choice = Some(((y - 150.0) / 28.0).floor() as u8 + 1);
+                }
+            } else {
+                for touch in touches() {
+                    if touch.phase == TouchPhase::Started && touch.position.x >= 24.0
+                        && touch.position.x <= 284.0 && touch.position.y >= 150.0
+                        && touch.position.y <= 290.0 {
+                        add_choice = Some(((touch.position.y - 150.0) / 28.0).floor() as u8 + 1);
+                        break;
+                    }
+                }
+            }
+            let add_armature = is_key_pressed(KeyCode::Key4) || add_choice == Some(4);
+            let primitive = if add_choice.is_some() { add_choice.filter(|kind| *kind <= 3) } else { primitive };
             if add_armature {
                 push_undo(&mut undo_history, &objects);
                 redo_history.clear();
@@ -628,7 +646,8 @@ if control_down && shift_down && is_key_pressed(KeyCode::S) {
                 }
                 cube_selected = true;
                 add_menu_open = false;
-            } else if is_key_pressed(KeyCode::Escape) {
+            } else if is_key_pressed(KeyCode::Escape)
+                || (is_mouse_button_pressed(MouseButton::Left) && add_choice.is_none()) {
                 add_menu_open = false;
             }
         } else if !ui_consumed_input && is_key_down(KeyCode::LeftShift) && is_key_pressed(KeyCode::D) {
