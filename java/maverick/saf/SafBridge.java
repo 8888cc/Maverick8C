@@ -49,6 +49,7 @@ public final class SafBridge {
             "model/obj",
             "model/stl",
             "application/octet-stream",
+            "application/json",
             "text/plain"
         });
 
