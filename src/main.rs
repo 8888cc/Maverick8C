@@ -401,6 +401,7 @@ async fn main() {
     let mut undo_history: Vec<Vec<ModelingMesh>> = Vec::new();
     let mut redo_history: Vec<Vec<ModelingMesh>> = Vec::new();
     let mut gizmo_drag: Option<(usize, Vec2, Vec2)> = None;
+    let mut add_menu_open = false;
 
     loop {
         clear_background(Color::from_rgba(29, 33, 39, 255));
@@ -426,13 +427,32 @@ async fn main() {
                 selected_object = selected_object.min(objects.len().saturating_sub(1));
             }
         } else if !ui_consumed_input && is_key_down(KeyCode::LeftShift) && is_key_pressed(KeyCode::A) {
-            push_undo(&mut undo_history, &objects);
-            redo_history.clear();
-            let mut cube = ModelingMesh::default();
-            cube.location = vec3(objects.len() as f32 * 2.5, 0.0, 0.0);
-            objects.push(cube);
-            selected_object = objects.len() - 1;
-            cube_selected = true;
+            add_menu_open = true;
+        } else if !ui_consumed_input && add_menu_open {
+            let primitive = if is_key_pressed(KeyCode::Key1) { Some(1) }
+                else if is_key_pressed(KeyCode::Key2) { Some(2) }
+                else if is_key_pressed(KeyCode::Key3) { Some(3) }
+                else { None };
+            if let Some(kind) = primitive {
+                push_undo(&mut undo_history, &objects);
+                redo_history.clear();
+                if workspace_ui.edit_mode {
+                    objects[selected_object].append_primitive(kind);
+                } else {
+                    let mut object = ModelingMesh::default();
+                    object.vertices.clear();
+                    object.faces.clear();
+                    object.append_primitive(kind);
+                    object.location = vec3(objects.len() as f32 * 2.5, 0.0, 0.0);
+                    objects.push(object);
+                    selected_object = objects.len() - 1;
+                    workspace_ui.selected_object = selected_object;
+                }
+                cube_selected = true;
+                add_menu_open = false;
+            } else if is_key_pressed(KeyCode::Escape) {
+                add_menu_open = false;
+            }
         } else if !ui_consumed_input && is_key_down(KeyCode::LeftShift) && is_key_pressed(KeyCode::D) {
             push_undo(&mut undo_history, &objects);
             redo_history.clear();
@@ -584,6 +604,19 @@ async fn main() {
         set_default_camera();
         // WorkspaceUi owns all on-screen chrome; avoid drawing the legacy duplicate HUD.
         workspace_ui.draw();
+        if add_menu_open {
+            let panel_w = 260.0;
+            let panel_h = 154.0;
+            let x = 24.0;
+            let y = 124.0;
+            draw_rectangle(x, y, panel_w, panel_h, Color::from_rgba(25, 29, 36, 245));
+            draw_rectangle_lines(x, y, panel_w, panel_h, 1.5, Color::from_rgba(224, 139, 78, 255));
+            draw_text(if workspace_ui.edit_mode { "ADD MESH TO EDIT MODE" } else { "ADD OBJECT" }, x + 14.0, y + 24.0, 15.0, WHITE);
+            draw_text("1  Cube", x + 16.0, y + 54.0, 14.0, LIGHTGRAY);
+            draw_text("2  Plane", x + 16.0, y + 82.0, 14.0, LIGHTGRAY);
+            draw_text("3  UV Sphere", x + 16.0, y + 110.0, 14.0, LIGHTGRAY);
+            draw_text("Esc  Cancel", x + 16.0, y + 138.0, 11.0, GRAY);
+        }
         if cube_selected && !workspace_ui.edit_mode && workspace_ui.active_tool != Tool::Select {
             draw_transform_gizmo(camera, objects[selected_object].location);
         }
