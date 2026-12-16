@@ -378,7 +378,7 @@ impl WorkspaceUi {
             draw_text(if self.mcp_endpoint.is_empty() { "Not running" } else { &self.mcp_endpoint }, (x + 14.0)*s, (y + 101.0)*s, 10.0*s, fg);
             draw_text("Pairing token (keep private)", (x + 14.0)*s, (y + 130.0)*s, 10.0*s, muted);
             draw_text(if self.mcp_pairing_token.is_empty() { "Generated when server starts" } else { &self.mcp_pairing_token }, (x + 14.0)*s, (y + 149.0)*s, 9.0*s, fg);
-            draw_text("Same Wi-Fi only. Anyone with this token can edit the scene.", (x + 14.0)*s, (y + 180.0)*s, 9.0*s, muted);
+            draw_text("Trusted local Wi-Fi only; traffic is unencrypted. Anyone with this token can edit the scene.", (x + 14.0)*s, (y + 180.0)*s, 9.0*s, muted);
             draw_rectangle((x + 14.0)*s, (y + 198.0)*s, 190.0*s, 36.0*s, panel_dark);
             draw_rectangle_lines((x + 14.0)*s, (y + 198.0)*s, 190.0*s, 36.0*s, 1.0*s, accent);
             draw_text(if self.mcp_server_enabled { "STOP SERVER" } else { "START SERVER" }, (x + 32.0)*s, (y + 221.0)*s, 11.0*s, accent);
