@@ -5,7 +5,7 @@
 
 use serde_json::{json, Value};
 use std::collections::VecDeque;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub const PROTOCOL_VERSION: &str = "2025-11-25";
@@ -61,12 +61,39 @@ impl ModelingCommandQueue {
     }
 }
 
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct SceneObjectInfo {
+    pub object_index: usize,
+    pub vertex_count: usize,
+    pub face_count: usize,
+    pub bone_count: usize,
+    pub selected_face: usize,
+}
+
+#[derive(Clone, Default)]
+pub struct McpSceneSnapshot {
+    inner: Arc<RwLock<Vec<SceneObjectInfo>>>,
+}
+
+impl McpSceneSnapshot {
+    pub fn replace(&self, objects: Vec<SceneObjectInfo>) {
+        if let Ok(mut current) = self.inner.write() { *current = objects; }
+    }
+    fn read(&self) -> Vec<SceneObjectInfo> {
+        self.inner.read().map(|objects| objects.clone()).unwrap_or_default()
+    }
+}
+
+#[derive(Clone)]
 pub struct McpServerCore {
     queue: ModelingCommandQueue,
+    scene: McpSceneSnapshot,
 }
 
 impl McpServerCore {
-    pub fn new(queue: ModelingCommandQueue) -> Self { Self { queue } }
+    pub fn new(queue: ModelingCommandQueue) -> Self { Self { queue, scene: McpSceneSnapshot::default() } }
+
+    pub fn with_scene(queue: ModelingCommandQueue, scene: McpSceneSnapshot) -> Self { Self { queue, scene } }
 
     pub fn command_queue(&self) -> ModelingCommandQueue { self.queue.clone() }
 
