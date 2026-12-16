@@ -400,7 +400,7 @@ mod tests {
             }
         }))).unwrap();
         assert_eq!(response["result"]["isError"], false);
-        assert!(matches!(queue.drain()[0].command, ModelingCommand::CreateMesh { .. }));
+        assert!(matches!(&queue.drain()[0].command, ModelingCommand::CreateMesh { .. }));
     }
 
     #[test]
