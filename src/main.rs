@@ -494,18 +494,18 @@ async fn main() {
                     } else { false }
                 }
                 mcp::ModelingCommand::CreateHumanoidArmature { object_index } => {
-                    if let Some(object) = objects.get_mut(object_index) {
+                    if object_index < objects.len() {
                         push_undo(&mut undo_history, &objects);
                         redo_history.clear();
-                        object.add_humanoid_armature();
+                        objects[object_index].add_humanoid_armature();
                         true
                     } else { false }
                 }
                 mcp::ModelingCommand::AutoWeightMesh { object_index } => {
-                    if let Some(object) = objects.get_mut(object_index) {
+                    if object_index < objects.len() {
                         push_undo(&mut undo_history, &objects);
                         redo_history.clear();
-                        object.auto_weights();
+                        objects[object_index].auto_weights();
                         true
                     } else { false }
                 }
