@@ -14,6 +14,8 @@ const MAX_QUEUE_LENGTH: usize = 32;
 #[derive(Clone, Debug, PartialEq)]
 pub enum ModelingCommand {
     AddPrimitive { kind: PrimitiveKind },
+    DuplicateObject { object_index: usize },
+    DeleteObject { object_index: usize },
     CreateMesh { vertices: Vec<[f32; 3]>, faces: Vec<Vec<usize>> },
     SelectFace { object_index: usize, face_index: usize },
     CreateHumanoidArmature { object_index: usize },
@@ -179,6 +181,12 @@ impl McpServerCore {
                 let faces = required_faces(args, vertices.len())?;
                 ModelingCommand::CreateMesh { vertices, faces }
             }
+            "duplicate_object" => ModelingCommand::DuplicateObject {
+                object_index: required_usize(args, "object_index")?,
+            },
+            "delete_object" => ModelingCommand::DeleteObject {
+                object_index: required_usize(args, "object_index")?,
+            },
             "select_face" => ModelingCommand::SelectFace {
                 object_index: required_usize(args, "object_index")?,
                 face_index: required_usize(args, "face_index")?,
@@ -307,6 +315,20 @@ fn tool_definitions(allow_edits: bool) -> Vec<Value> {
             }, "required": ["vertices", "faces"], "additionalProperties": false }
         }),
         json!({
+            "name": "duplicate_object",
+            "description": "Duplicate an existing scene object, including its mesh, modifiers, armature, and weights. The duplicate is offset slightly on X and becomes selected.",
+            "inputSchema": { "type": "object", "properties": {
+                "object_index": { "type": "integer", "minimum": 0 }
+            }, "required": ["object_index"], "additionalProperties": false }
+        }),
+        json!({
+            "name": "delete_object",
+            "description": "Delete an existing scene object. The final remaining object cannot be deleted.",
+            "inputSchema": { "type": "object", "properties": {
+                "object_index": { "type": "integer", "minimum": 0 }
+            }, "required": ["object_index"], "additionalProperties": false }
+        }),
+        json!({
             "name": "select_face",
             "description": "Set the active face on an object by its zero-based face index.",
             "inputSchema": { "type": "object", "properties": {
@@ -371,7 +393,7 @@ mod tests {
     fn tool_list_exposes_modeling_tools() {
         let core = McpServerCore::new(ModelingCommandQueue::default());
         let response = core.handle_message(&request(2, "tools/list", json!({}))).unwrap();
-        assert_eq!(response["result"]["tools"].as_array().unwrap().len(), 8);
+        assert_eq!(response["result"]["tools"].as_array().unwrap().len(), 10);
     }
 
     #[test]
@@ -413,6 +435,21 @@ mod tests {
         }))).unwrap();
         assert_eq!(response["result"]["isError"], false);
         assert_eq!(queue.drain()[0].command, ModelingCommand::AddPrimitive { kind: PrimitiveKind::UvSphere });
+    }
+
+    #[test]
+    fn object_management_tools_queue_valid_indexes() {
+        let queue = ModelingCommandQueue::default();
+        let core = McpServerCore::new(queue.clone());
+        for (id, name) in [(20, "duplicate_object"), (21, "delete_object")] {
+            let response = core.handle_message(&request(id, "tools/call", json!({
+                "name": name, "arguments": { "object_index": 2 }
+            }))).unwrap();
+            assert_eq!(response["result"]["isError"], false);
+        }
+        let commands = queue.drain();
+        assert_eq!(commands[0].command, ModelingCommand::DuplicateObject { object_index: 2 });
+        assert_eq!(commands[1].command, ModelingCommand::DeleteObject { object_index: 2 });
     }
 
     #[test]

@@ -486,6 +486,34 @@ async fn main() {
                         true
                     }
                 }
+                mcp::ModelingCommand::DuplicateObject { object_index } => {
+                    if object_index >= objects.len() || objects.len() >= 10_000 { false } else {
+                        push_undo(&mut undo_history, &objects);
+                        redo_history.clear();
+                        let mut duplicate = objects[object_index].clone();
+                        duplicate.location.x += 1.5;
+                        objects.push(duplicate);
+                        selected_object = objects.len() - 1;
+                        workspace_ui.selected_object = selected_object;
+                        cube_selected = true;
+                        true
+                    }
+                }
+                mcp::ModelingCommand::DeleteObject { object_index } => {
+                    if object_index >= objects.len() || objects.len() <= 1 { false } else {
+                        push_undo(&mut undo_history, &objects);
+                        redo_history.clear();
+                        objects.remove(object_index);
+                        if selected_object > object_index {
+                            selected_object -= 1;
+                        } else if selected_object == object_index {
+                            selected_object = object_index.min(objects.len() - 1);
+                        }
+                        workspace_ui.selected_object = selected_object;
+                        cube_selected = true;
+                        true
+                    }
+                }
                 mcp::ModelingCommand::SelectFace { object_index, face_index } => {
                     if let Some(object) = objects.get_mut(object_index) {
                         if face_index < object.faces.len() {
