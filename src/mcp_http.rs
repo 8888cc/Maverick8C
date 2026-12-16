@@ -31,8 +31,9 @@ impl McpLanServer {
         let endpoint = format!("http://{}:{}/mcp", ip, PORT);
         let (shutdown_tx, shutdown_rx) = mpsc::channel();
         let core = McpServerCore::new(queue);
+        let worker_token = token.clone();
         let worker = thread::Builder::new().name("maverick-mcp-lan".into()).spawn(move || {
-            server_loop(listener, core, token.clone(), shutdown_rx);
+            server_loop(listener, core, worker_token, shutdown_rx);
         }).map_err(|error| format!("Could not start MCP worker: {}", error))?;
 
         Ok(Self {
