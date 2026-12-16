@@ -88,3 +88,8 @@ The AI MCP panel now provides:
 Scan the QR code only with a trusted MCP client that explicitly supports this profile format. Otherwise, copy the JSON configuration into the client's MCP settings and confirm that it accepts HTTP transport and custom Authorization headers. Client configuration formats vary; this generic profile is not guaranteed to be directly importable by every AI app.
 
 Clipboard integration uses Android's system clipboard. Desktop builds show a clear unavailable message rather than pretending a copy succeeded. The QR and copied configuration contain the bearer token, so close/hide the pairing panel and stop the server when finished. The existing trusted-Wi-Fi-only and unencrypted-HTTP warning still applies.
+
+
+### MCP access permissions
+
+The AI MCP panel starts in **Read-only** mode. In this mode, clients can inspect scene information, but editing tools are hidden from `tools/list` and any attempted edit is rejected by the server. Enable **Allow AI Edits** only when you want a paired client to change the open scene. The permission switch takes effect immediately without restarting the server; switching back to read-only blocks subsequent edit calls. Stopping the server still revokes the pairing token.
