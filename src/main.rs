@@ -440,7 +440,6 @@ async fn main() {
     let mut project_status = String::from("Unsaved project");
     let mut file_browser = file_browser::FileBrowser::default();
     let mcp_queue = mcp::ModelingCommandQueue::default();
-    let _mcp_core = mcp::McpServerCore::new(mcp_queue.clone());
     let mut mcp_server: Option<mcp_http::McpLanServer> = None;
 
     loop {
@@ -464,6 +463,51 @@ async fn main() {
                     selected_object = objects.len() - 1;
                     cube_selected = true;
                     true
+                }
+                mcp::ModelingCommand::CreateMesh { vertices, faces } => {
+                    if vertices.is_empty() || faces.is_empty() || objects.len() >= 10_000 {
+                        false
+                    } else {
+                        push_undo(&mut undo_history, &objects);
+                        redo_history.clear();
+                        let mut object = ModelingMesh::default();
+                        object.vertices = vertices.into_iter().map(|point| vec3(point[0], point[1], point[2])).collect();
+                        object.faces = faces;
+                        object.selected_face = 0;
+                        object.location = vec3(objects.len() as f32 * 2.5, 0.0, 0.0);
+                        object.vertex_weights.clear();
+                        objects.push(object);
+                        selected_object = objects.len() - 1;
+                        workspace_ui.selected_object = selected_object;
+                        cube_selected = true;
+                        true
+                    }
+                }
+                mcp::ModelingCommand::SelectFace { object_index, face_index } => {
+                    if let Some(object) = objects.get_mut(object_index) {
+                        if face_index < object.faces.len() {
+                            object.selected_face = face_index;
+                            selected_object = object_index;
+                            workspace_ui.selected_object = selected_object;
+                            true
+                        } else { false }
+                    } else { false }
+                }
+                mcp::ModelingCommand::CreateHumanoidArmature { object_index } => {
+                    if let Some(object) = objects.get_mut(object_index) {
+                        push_undo(&mut undo_history, &objects);
+                        redo_history.clear();
+                        object.add_humanoid_armature();
+                        true
+                    } else { false }
+                }
+                mcp::ModelingCommand::AutoWeightMesh { object_index } => {
+                    if let Some(object) = objects.get_mut(object_index) {
+                        push_undo(&mut undo_history, &objects);
+                        redo_history.clear();
+                        object.auto_weights();
+                        true
+                    } else { false }
                 }
                 mcp::ModelingCommand::TransformObject { object_index, axis, operation, amount } => {
                     if object_index >= objects.len() { false } else {
