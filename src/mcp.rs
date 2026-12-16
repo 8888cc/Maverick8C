@@ -6,7 +6,7 @@
 use serde_json::{json, Value};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, RwLock};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 pub const PROTOCOL_VERSION: &str = "2025-11-25";
 const MAX_QUEUE_LENGTH: usize = 32;
@@ -88,12 +88,19 @@ impl McpSceneSnapshot {
 pub struct McpServerCore {
     queue: ModelingCommandQueue,
     scene: McpSceneSnapshot,
+    allow_edits: Arc<AtomicBool>,
 }
 
 impl McpServerCore {
-    pub fn new(queue: ModelingCommandQueue) -> Self { Self { queue, scene: McpSceneSnapshot::default() } }
+    pub fn new(queue: ModelingCommandQueue) -> Self { Self { queue, scene: McpSceneSnapshot::default(), allow_edits: Arc::new(AtomicBool::new(true)) } }
 
-    pub fn with_scene(queue: ModelingCommandQueue, scene: McpSceneSnapshot) -> Self { Self { queue, scene } }
+    pub fn with_scene(queue: ModelingCommandQueue, scene: McpSceneSnapshot) -> Self {
+        Self::with_access(queue, scene, Arc::new(AtomicBool::new(true)))
+    }
+
+    pub fn with_access(queue: ModelingCommandQueue, scene: McpSceneSnapshot, allow_edits: Arc<AtomicBool>) -> Self {
+        Self { queue, scene, allow_edits }
+    }
 
     pub fn command_queue(&self) -> ModelingCommandQueue { self.queue.clone() }
 
@@ -123,7 +130,7 @@ impl McpServerCore {
             })),
             "notifications/initialized" | "notifications/cancelled" => return None,
             "ping" => Some(json!({})),
-            "tools/list" => Some(json!({ "tools": tool_definitions() })),
+            "tools/list" => Some(json!({ "tools": tool_definitions(self.allow_edits.load(Ordering::Acquire)) })),
             "tools/call" => {
                 let name = params.get("name").and_then(Value::as_str).unwrap_or("");
                 let arguments = params.get("arguments").unwrap_or(&Value::Null);
@@ -133,6 +140,8 @@ impl McpServerCore {
                         "content": [{ "type": "text", "text": serde_json::to_string(&snapshot).unwrap_or_else(|_| "[]".into()) }],
                         "isError": false
                     }))
+                } else if !self.allow_edits.load(Ordering::Acquire) {
+                    Some(json!({ "content": [{ "type": "text", "text": "Editing is disabled. Enable Allow AI Edits in the AI MCP panel to modify the scene." }], "isError": true }))
                 } else {
                     match self.call_tool(name, arguments) {
                         Ok(queued_id) => Some(json!({
@@ -271,8 +280,8 @@ fn error_response(id: Value, code: i32, message: &str) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
 }
 
-fn tool_definitions() -> Vec<Value> {
-    vec![
+fn tool_definitions(allow_edits: bool) -> Vec<Value> {
+    let mut tools = vec![
         json!({
             "name": "scene_info",
             "description": "Read current scene object indexes, mesh counts, armature counts, and selected face indexes.",
@@ -337,7 +346,9 @@ fn tool_definitions() -> Vec<Value> {
                 "distance": { "type": "number" }
             }, "required": ["object_index", "distance"], "additionalProperties": false }
         })
-    ]
+    ];
+    if !allow_edits { tools.truncate(1); }
+    tools
 }
 
 #[cfg(test)]
@@ -361,6 +372,22 @@ mod tests {
         let core = McpServerCore::new(ModelingCommandQueue::default());
         let response = core.handle_message(&request(2, "tools/list", json!({}))).unwrap();
         assert_eq!(response["result"]["tools"].as_array().unwrap().len(), 8);
+    }
+
+    #[test]
+    fn read_only_mode_lists_only_scene_info_and_rejects_edits() {
+        let queue = ModelingCommandQueue::default();
+        let scene = McpSceneSnapshot::default();
+        let access = Arc::new(AtomicBool::new(false));
+        let core = McpServerCore::with_access(queue.clone(), scene, access);
+        let listed = core.handle_message(&request(10, "tools/list", json!({}))).unwrap();
+        assert_eq!(listed["result"]["tools"].as_array().unwrap().len(), 1);
+        assert_eq!(listed["result"]["tools"][0]["name"], "scene_info");
+        let denied = core.handle_message(&request(11, "tools/call", json!({
+            "name": "add_primitive", "arguments": { "kind": "cube" }
+        }))).unwrap();
+        assert_eq!(denied["result"]["isError"], true);
+        assert_eq!(queue.pending_count(), 0);
     }
 
     #[test]
