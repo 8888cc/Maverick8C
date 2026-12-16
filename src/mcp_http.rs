@@ -7,6 +7,7 @@ use serde_json::Value;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::sync::mpsc::{self, Sender, TryRecvError};
+use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
@@ -19,10 +20,11 @@ pub struct McpLanServer {
     pub pairing_token: String,
     shutdown: Option<Sender<()>>,
     worker: Option<JoinHandle<()>>,
+    allow_edits: Arc<AtomicBool>,
 }
 
 impl McpLanServer {
-    pub fn start(queue: ModelingCommandQueue, scene: McpSceneSnapshot) -> Result<Self, String> {
+    pub fn start(queue: ModelingCommandQueue, scene: McpSceneSnapshot, allow_edits: bool) -> Result<Self, String> {
         let token = new_pairing_token()?;
         let ip = local_ipv4().ok_or_else(|| "No active local network address found. Connect to Wi-Fi and try again.".to_string())?;
         let listener = TcpListener::bind(SocketAddr::new(IpAddr::V4(ip), PORT))
@@ -30,7 +32,8 @@ impl McpLanServer {
         listener.set_nonblocking(true).map_err(|error| error.to_string())?;
         let endpoint = format!("http://{}:{}/mcp", ip, PORT);
         let (shutdown_tx, shutdown_rx) = mpsc::channel();
-        let core = McpServerCore::with_scene(queue, scene);
+        let access = Arc::new(AtomicBool::new(allow_edits));
+        let core = McpServerCore::with_access(queue, scene, access.clone());
         let worker_token = token.clone();
         let worker = thread::Builder::new().name("maverick-mcp-lan".into()).spawn(move || {
             server_loop(listener, core, worker_token, shutdown_rx);
@@ -41,8 +44,11 @@ impl McpLanServer {
             pairing_token: token,
             shutdown: Some(shutdown_tx),
             worker: Some(worker),
+            allow_edits: access,
         })
     }
+
+    pub fn set_allow_edits(&self, allow: bool) { self.allow_edits.store(allow, Ordering::Release); }
 
     pub fn stop(&mut self) {
         if let Some(sender) = self.shutdown.take() { let _ = sender.send(()); }
