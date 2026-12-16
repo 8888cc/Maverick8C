@@ -24,13 +24,11 @@ pub struct McpLanServer {
 impl McpLanServer {
     pub fn start(queue: ModelingCommandQueue) -> Result<Self, String> {
         let token = new_pairing_token()?;
-        let listener = TcpListener::bind(SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), PORT))
-            .map_err(|error| format!("Could not start local MCP server on port {}: {}", PORT, error))?;
+        let ip = local_ipv4().ok_or_else(|| "No active local network address found. Connect to Wi-Fi and try again.".to_string())?;
+        let listener = TcpListener::bind(SocketAddr::new(IpAddr::V4(ip), PORT))
+            .map_err(|error| format!("Could not start local MCP server on {}:{}: {}", ip, PORT, error))?;
         listener.set_nonblocking(true).map_err(|error| error.to_string())?;
-        let endpoint = match local_ipv4() {
-            Some(ip) => format!("http://{}:{}/mcp", ip, PORT),
-            None => format!("http://<device-ip>:{}/mcp", PORT),
-        };
+        let endpoint = format!("http://{}:{}/mcp", ip, PORT);
         let (shutdown_tx, shutdown_rx) = mpsc::channel();
         let core = McpServerCore::new(queue);
         let worker = thread::Builder::new().name("maverick-mcp-lan".into()).spawn(move || {
@@ -78,7 +76,7 @@ fn server_loop(listener: TcpListener, core: McpServerCore, token: String, shutdo
         }
         match listener.accept() {
             Ok((mut stream, _peer)) => {
-                let _ = stream.set_read_timeout(Some(Duration::from_secs(4)));
+                let _ = stream.set_read_timeout(Some(Duration::from_millis(900)));
                 let _ = stream.set_write_timeout(Some(Duration::from_secs(4)));
                 let _ = handle_http(&mut stream, &core, &token);
             }
@@ -149,11 +147,12 @@ fn handle_http(stream: &mut TcpStream, core: &McpServerCore, token: &str) -> std
     };
 
     let method_name = message.get("method").and_then(Value::as_str).unwrap_or("");
-    if method_name != "initialize" {
-        match headers.get("mcp-protocol-version").map(String::as_str) {
-            Some(PROTOCOL_VERSION) => {}
-            _ => return respond(stream, 400, "Missing or unsupported MCP-Protocol-Version", None),
+    if method_name == "initialize" {
+        if headers.get("mcp-protocol-version").map_or(false, |version| version != PROTOCOL_VERSION) {
+            return respond(stream, 400, "Unsupported MCP-Protocol-Version", None);
         }
+    } else if headers.get("mcp-protocol-version").map(String::as_str) != Some(PROTOCOL_VERSION) {
+        return respond(stream, 400, "Missing or unsupported MCP-Protocol-Version", None);
     }
     let response = core.handle_message(&message);
     match response {
@@ -166,9 +165,31 @@ fn handle_http(stream: &mut TcpStream, core: &McpServerCore, token: &str) -> std
 }
 
 fn valid_origin(origin: &str) -> bool {
-    matches!(origin, "http://localhost" | "https://localhost"
-        | "http://127.0.0.1" | "https://127.0.0.1"
-        | "http://[::1]" | "https://[::1]")
+    let authority = match origin.strip_prefix("http://").or_else(|| origin.strip_prefix("https://")) {
+        Some(value) => value,
+        None => return false,
+    };
+    if authority.is_empty() || authority.contains('/') || authority.contains('@') { return false; }
+    let host = if authority.starts_with('[') {
+        match authority.find(']') {
+            Some(end) => {
+                let suffix = &authority[end + 1..];
+                if !suffix.is_empty() && (!suffix.starts_with(':') || !suffix[1..].chars().all(|c| c.is_ascii_digit())) {
+                    return false;
+                }
+                &authority[..=end]
+            }
+            None => return false,
+        }
+    } else {
+        let mut parts = authority.splitn(2, ':');
+        let host = parts.next().unwrap_or("");
+        if let Some(port) = parts.next() {
+            if port.is_empty() || !port.chars().all(|character| character.is_ascii_digit()) { return false; }
+        }
+        host
+    };
+    matches!(host, "localhost" | "127.0.0.1" | "[::1]")
 }
 
 fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
@@ -204,8 +225,12 @@ mod tests {
     fn origin_validation_rejects_remote_web_origins() {
         assert!(valid_origin("http://localhost"));
         assert!(valid_origin("http://127.0.0.1"));
+        assert!(valid_origin("http://localhost:3000"));
+        assert!(valid_origin("https://[::1]:5173"));
         assert!(!valid_origin("https://evil.example"));
         assert!(!valid_origin("http://192.168.1.20"));
+        assert!(!valid_origin("http://localhost.evil.example"));
+        assert!(!valid_origin("http://localhost@evil.example"));
     }
 
     #[test]
