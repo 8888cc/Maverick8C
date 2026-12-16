@@ -5,15 +5,19 @@
 
 use serde_json::{json, Value};
 use std::collections::VecDeque;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub const PROTOCOL_VERSION: &str = "2025-11-25";
-const MAX_QUEUE_LENGTH: usize = 256;
+const MAX_QUEUE_LENGTH: usize = 32;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ModelingCommand {
     AddPrimitive { kind: PrimitiveKind },
+    CreateMesh { vertices: Vec<[f32; 3]>, faces: Vec<Vec<usize>> },
+    SelectFace { object_index: usize, face_index: usize },
+    CreateHumanoidArmature { object_index: usize },
+    AutoWeightMesh { object_index: usize },
     TransformObject { object_index: usize, axis: usize, operation: TransformOperation, amount: f32 },
     ExtrudeSelectedFace { object_index: usize, distance: f32 },
 }
@@ -57,12 +61,39 @@ impl ModelingCommandQueue {
     }
 }
 
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct SceneObjectInfo {
+    pub object_index: usize,
+    pub vertex_count: usize,
+    pub face_count: usize,
+    pub bone_count: usize,
+    pub selected_face: usize,
+}
+
+#[derive(Clone, Default)]
+pub struct McpSceneSnapshot {
+    inner: Arc<RwLock<Vec<SceneObjectInfo>>>,
+}
+
+impl McpSceneSnapshot {
+    pub fn replace(&self, objects: Vec<SceneObjectInfo>) {
+        if let Ok(mut current) = self.inner.write() { *current = objects; }
+    }
+    fn read(&self) -> Vec<SceneObjectInfo> {
+        self.inner.read().map(|objects| objects.clone()).unwrap_or_default()
+    }
+}
+
+#[derive(Clone)]
 pub struct McpServerCore {
     queue: ModelingCommandQueue,
+    scene: McpSceneSnapshot,
 }
 
 impl McpServerCore {
-    pub fn new(queue: ModelingCommandQueue) -> Self { Self { queue } }
+    pub fn new(queue: ModelingCommandQueue) -> Self { Self { queue, scene: McpSceneSnapshot::default() } }
+
+    pub fn with_scene(queue: ModelingCommandQueue, scene: McpSceneSnapshot) -> Self { Self { queue, scene } }
 
     pub fn command_queue(&self) -> ModelingCommandQueue { self.queue.clone() }
 
@@ -96,15 +127,23 @@ impl McpServerCore {
             "tools/call" => {
                 let name = params.get("name").and_then(Value::as_str).unwrap_or("");
                 let arguments = params.get("arguments").unwrap_or(&Value::Null);
-                match self.call_tool(name, arguments) {
-                    Ok(queued_id) => Some(json!({
-                        "content": [{ "type": "text", "text": format!("Modeling command queued (id {}).", queued_id) }],
+                if name == "scene_info" {
+                    let snapshot = self.scene.read();
+                    Some(json!({
+                        "content": [{ "type": "text", "text": serde_json::to_string(&snapshot).unwrap_or_else(|_| "[]".into()) }],
                         "isError": false
-                    })),
-                    Err(message) => Some(json!({
-                        "content": [{ "type": "text", "text": message }],
-                        "isError": true
-                    })),
+                    }))
+                } else {
+                    match self.call_tool(name, arguments) {
+                        Ok(queued_id) => Some(json!({
+                            "content": [{ "type": "text", "text": format!("Modeling command queued (id {}).", queued_id) }],
+                            "isError": false
+                        })),
+                        Err(message) => Some(json!({
+                            "content": [{ "type": "text", "text": message }],
+                            "isError": true
+                        })),
+                    }
                 }
             }
             _ => {
@@ -126,6 +165,21 @@ impl McpServerCore {
                 };
                 ModelingCommand::AddPrimitive { kind }
             }
+            "create_mesh" => {
+                let vertices = required_vertices(args)?;
+                let faces = required_faces(args, vertices.len())?;
+                ModelingCommand::CreateMesh { vertices, faces }
+            }
+            "select_face" => ModelingCommand::SelectFace {
+                object_index: required_usize(args, "object_index")?,
+                face_index: required_usize(args, "face_index")?,
+            },
+            "create_humanoid_armature" => ModelingCommand::CreateHumanoidArmature {
+                object_index: required_usize(args, "object_index")?,
+            },
+            "auto_weight_mesh" => ModelingCommand::AutoWeightMesh {
+                object_index: required_usize(args, "object_index")?,
+            },
             "transform_object" => {
                 let object_index = required_usize(args, "object_index")?;
                 let axis = match args.get("axis").and_then(Value::as_str) {
@@ -164,6 +218,50 @@ fn required_usize(args: &Value, key: &str) -> Result<usize, String> {
         .ok_or_else(|| format!("{} must be a non-negative integer", key))
 }
 
+fn required_vertices(args: &Value) -> Result<Vec<[f32; 3]>, String> {
+    let values = args.get("vertices").and_then(Value::as_array)
+        .ok_or_else(|| "vertices must be an array of [x, y, z] coordinates".to_string())?;
+    if values.is_empty() || values.len() > 5_000 {
+        return Err("vertices must contain between 1 and 5000 entries".into());
+    }
+    values.iter().enumerate().map(|(index, value)| {
+        let coordinates = value.as_array().ok_or_else(|| format!("vertex {} must be an array", index))?;
+        if coordinates.len() != 3 { return Err(format!("vertex {} must contain exactly 3 coordinates", index)); }
+        let mut point = [0.0_f32; 3];
+        for axis in 0..3 {
+            let number = coordinates[axis].as_f64().ok_or_else(|| format!("vertex {} coordinate {} must be numeric", index, axis))? as f32;
+            if !number.is_finite() || number.abs() > 100_000.0 {
+                return Err(format!("vertex {} coordinate {} is outside the allowed range", index, axis));
+            }
+            point[axis] = number;
+        }
+        Ok(point)
+    }).collect()
+}
+
+fn required_faces(args: &Value, vertex_count: usize) -> Result<Vec<Vec<usize>>, String> {
+    let values = args.get("faces").and_then(Value::as_array)
+        .ok_or_else(|| "faces must be an array of vertex-index arrays".to_string())?;
+    if values.is_empty() || values.len() > 5_000 {
+        return Err("faces must contain between 1 and 5000 entries".into());
+    }
+    values.iter().enumerate().map(|(face_index, value)| {
+        let indices = value.as_array().ok_or_else(|| format!("face {} must be an array", face_index))?;
+        if !(3..=64).contains(&indices.len()) {
+            return Err(format!("face {} must contain between 3 and 64 vertex indices", face_index));
+        }
+        let mut face = Vec::with_capacity(indices.len());
+        for index in indices {
+            let vertex = index.as_u64().and_then(|value| usize::try_from(value).ok())
+                .ok_or_else(|| format!("face {} contains an invalid vertex index", face_index))?;
+            if vertex >= vertex_count { return Err(format!("face {} references a vertex outside the mesh", face_index)); }
+            if face.contains(&vertex) { return Err(format!("face {} contains duplicate vertex indices", face_index)); }
+            face.push(vertex);
+        }
+        Ok(face)
+    }).collect()
+}
+
 fn required_finite_number(args: &Value, key: &str) -> Result<f32, String> {
     let value = args.get(key).and_then(Value::as_f64).ok_or_else(|| format!("{} must be a number", key))? as f32;
     if value.is_finite() { Ok(value) } else { Err(format!("{} must be finite", key)) }
@@ -176,11 +274,50 @@ fn error_response(id: Value, code: i32, message: &str) -> Value {
 fn tool_definitions() -> Vec<Value> {
     vec![
         json!({
+            "name": "scene_info",
+            "description": "Read current scene object indexes, mesh counts, armature counts, and selected face indexes.",
+            "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+        }),
+        json!({
             "name": "add_primitive",
             "description": "Add a cube, plane, or UV sphere as a new scene object.",
             "inputSchema": { "type": "object", "properties": {
                 "kind": { "type": "string", "enum": ["cube", "plane", "uv_sphere"] }
             }, "required": ["kind"], "additionalProperties": false }
+        }),
+        json!({
+            "name": "create_mesh",
+            "description": "Create a new editable polygon mesh from local-space vertices and face index loops.",
+            "inputSchema": { "type": "object", "properties": {
+                "vertices": { "type": "array", "minItems": 1, "maxItems": 5000, "items": {
+                    "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" }
+                }},
+                "faces": { "type": "array", "minItems": 1, "maxItems": 5000, "items": {
+                    "type": "array", "minItems": 3, "maxItems": 64, "items": { "type": "integer", "minimum": 0 }
+                }}
+            }, "required": ["vertices", "faces"], "additionalProperties": false }
+        }),
+        json!({
+            "name": "select_face",
+            "description": "Set the active face on an object by its zero-based face index.",
+            "inputSchema": { "type": "object", "properties": {
+                "object_index": { "type": "integer", "minimum": 0 },
+                "face_index": { "type": "integer", "minimum": 0 }
+            }, "required": ["object_index", "face_index"], "additionalProperties": false }
+        }),
+        json!({
+            "name": "create_humanoid_armature",
+            "description": "Add the built-in humanoid armature to an existing mesh object.",
+            "inputSchema": { "type": "object", "properties": {
+                "object_index": { "type": "integer", "minimum": 0 }
+            }, "required": ["object_index"], "additionalProperties": false }
+        }),
+        json!({
+            "name": "auto_weight_mesh",
+            "description": "Generate automatic bone weights for an object's existing armature.",
+            "inputSchema": { "type": "object", "properties": {
+                "object_index": { "type": "integer", "minimum": 0 }
+            }, "required": ["object_index"], "additionalProperties": false }
         }),
         json!({
             "name": "transform_object",
@@ -223,7 +360,21 @@ mod tests {
     fn tool_list_exposes_modeling_tools() {
         let core = McpServerCore::new(ModelingCommandQueue::default());
         let response = core.handle_message(&request(2, "tools/list", json!({}))).unwrap();
-        assert_eq!(response["result"]["tools"].as_array().unwrap().len(), 3);
+        assert_eq!(response["result"]["tools"].as_array().unwrap().len(), 8);
+    }
+
+    #[test]
+    fn scene_info_returns_latest_snapshot() {
+        let queue = ModelingCommandQueue::default();
+        let scene = McpSceneSnapshot::default();
+        scene.replace(vec![SceneObjectInfo { object_index: 0, vertex_count: 8, face_count: 6, bone_count: 0, selected_face: 1 }]);
+        let core = McpServerCore::with_scene(queue, scene);
+        let response = core.handle_message(&request(7, "tools/call", json!({
+            "name": "scene_info", "arguments": {}
+        }))).unwrap();
+        let snapshot_text = response["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(snapshot_text.contains("vertex_count"));
+        assert!(snapshot_text.contains("face_count"));
     }
 
     #[test]
@@ -235,6 +386,34 @@ mod tests {
         }))).unwrap();
         assert_eq!(response["result"]["isError"], false);
         assert_eq!(queue.drain()[0].command, ModelingCommand::AddPrimitive { kind: PrimitiveKind::UvSphere });
+    }
+
+    #[test]
+    fn create_mesh_queues_valid_topology() {
+        let queue = ModelingCommandQueue::default();
+        let core = McpServerCore::new(queue.clone());
+        let response = core.handle_message(&request(5, "tools/call", json!({
+            "name": "create_mesh",
+            "arguments": {
+                "vertices": [[0,0,0],[1,0,0],[0,1,0]],
+                "faces": [[0,1,2]]
+            }
+        }))).unwrap();
+        assert_eq!(response["result"]["isError"], false);
+        assert!(matches!(&queue.drain()[0].command, ModelingCommand::CreateMesh { .. }));
+    }
+
+    #[test]
+    fn create_mesh_rejects_out_of_range_face_indices() {
+        let core = McpServerCore::new(ModelingCommandQueue::default());
+        let response = core.handle_message(&request(6, "tools/call", json!({
+            "name": "create_mesh",
+            "arguments": {
+                "vertices": [[0,0,0],[1,0,0],[0,1,0]],
+                "faces": [[0,1,3]]
+            }
+        }))).unwrap();
+        assert_eq!(response["result"]["isError"], true);
     }
 
     #[test]

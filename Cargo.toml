@@ -10,11 +10,15 @@ macroquad = "0.4.14"
 miniquad = "=0.4.8"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+getrandom = "0.2"
 
 [package.metadata.android]
 # The Android CI build targets 64-bit ARM devices only. cargo-quad-apk
 # otherwise defaults to building ARMv7 and x86 targets as well.
 build_targets = ["aarch64-linux-android"]
+
+[[package.metadata.android.permission]]
+name = "android.permission.INTERNET"
 
 [profile.release]
 opt-level = 3

@@ -40,6 +40,12 @@ pub struct WorkspaceUi {
     pub shading: ViewportShading,
     pub modifier_summary: Vec<String>,
     pub file_request: Option<u8>,
+    pub mcp_panel_open: bool,
+    pub mcp_toggle_requested: bool,
+    pub mcp_server_enabled: bool,
+    pub mcp_endpoint: String,
+    pub mcp_pairing_token: String,
+    pub mcp_status: String,
     active_workspace: usize,
     selected_property_tab: usize,
 }
@@ -62,6 +68,12 @@ impl Default for WorkspaceUi {
             shading: ViewportShading::Solid,
             modifier_summary: Vec::new(),
             file_request: None,
+            mcp_panel_open: false,
+            mcp_toggle_requested: false,
+            mcp_server_enabled: false,
+            mcp_endpoint: String::new(),
+            mcp_pairing_token: String::new(),
+            mcp_status: String::from("Offline"),
             active_workspace: 0,
             selected_property_tab: 0,
         }
@@ -100,6 +112,15 @@ impl WorkspaceUi {
         let w = screen_width() / self.ui_scale;
         let h = screen_height() / self.ui_scale;
 
+        if self.mcp_panel_open {
+            if self.hit(raw, (w - 400.0).max(8.0) * 0.5 + 360.0, 84.0, 34.0, 30.0) {
+                self.mcp_panel_open = false;
+            } else if self.hit(raw, (w - 400.0).max(8.0) * 0.5 + 14.0, 276.0, 190.0, 36.0) {
+                self.mcp_toggle_requested = true;
+            }
+            return true;
+        }
+
         if self.show_display_settings {
                 if self.hit(raw, w - 350.0, 108.0, 36.0, 32.0) {
                     self.ui_scale = (self.ui_scale - 0.05).clamp(0.55, 1.6);
@@ -130,6 +151,7 @@ impl WorkspaceUi {
             else if p.x >= 205.0 && p.x < 270.0 { self.file_request = Some(2); }
             else if p.x >= 270.0 && p.x < 320.0 { self.file_request = Some(3); }
             else if p.x >= 320.0 && p.x < 370.0 { self.file_request = Some(4); }
+            else if p.x >= 370.0 && p.x < 440.0 { self.mcp_panel_open = true; }
             return true;
         }
         // Workspace tabs.
@@ -229,7 +251,8 @@ impl WorkspaceUi {
         draw_rectangle(0.0, 0.0, w*s, 68.0*s, header);
         draw_rectangle(0.0, 0.0, w*s, 32.0*s, panel_dark);
         draw_text("MAVERICK-8C", 12.0*s, 21.0*s, 16.0*s, fg);
-        draw_text("File  Import  Export  Save  Open  Edit  Render  Window  Help", 150.0*s, 21.0*s, 11.0*s, muted);
+        draw_text("File  Import  Export  Save  Open", 150.0*s, 21.0*s, 11.0*s, muted);
+        draw_text("AI MCP", 378.0*s, 21.0*s, 11.0*s, if self.mcp_server_enabled { GREEN } else { accent });
         draw_text("⚙", (w - 35.0)*s, 22.0*s, 18.0*s, fg);
         draw_line(0.0, 32.0*s, w*s, 32.0*s, 1.0*s, border);
 
@@ -342,6 +365,25 @@ impl WorkspaceUi {
         draw_text(if self.weight_paint_mode { "WEIGHT PAINT" } else if self.pose_mode { "POSE MODE" } else if self.armature_edit_mode { "ARMATURE EDIT" } else if self.edit_mode { "EDIT MODE" } else { "OBJECT MODE" }, 10.0*s, (h - 8.0)*s, 10.0*s, accent);
         draw_text(self.active_tool.label(), 112.0*s, (h - 8.0)*s, 10.0*s, fg);
         draw_text("Maverick-8C  |  Blender-style workspace", 220.0*s, (h - 8.0)*s, 10.0*s, muted);
+
+        if self.mcp_panel_open {
+            draw_rectangle(0.0, 0.0, w*s, h*s, Color::from_rgba(0, 0, 0, 175));
+            let x = (w - 400.0).max(8.0) * 0.5;
+            let y = 78.0;
+            draw_rectangle(x*s, y*s, 400.0*s, 250.0*s, panel);
+            draw_rectangle_lines(x*s, y*s, 400.0*s, 250.0*s, 1.5*s, accent);
+            draw_text("LOCAL AI / MCP CONNECTION", (x + 14.0)*s, (y + 25.0)*s, 14.0*s, fg);
+            draw_text(&format!("Status: {}", self.mcp_status), (x + 14.0)*s, (y + 54.0)*s, 11.0*s, if self.mcp_server_enabled { GREEN } else { muted });
+            draw_text("Endpoint", (x + 14.0)*s, (y + 83.0)*s, 10.0*s, muted);
+            draw_text(if self.mcp_endpoint.is_empty() { "Not running" } else { &self.mcp_endpoint }, (x + 14.0)*s, (y + 101.0)*s, 10.0*s, fg);
+            draw_text("Pairing token (keep private)", (x + 14.0)*s, (y + 130.0)*s, 10.0*s, muted);
+            draw_text(if self.mcp_pairing_token.is_empty() { "Generated when server starts" } else { &self.mcp_pairing_token }, (x + 14.0)*s, (y + 149.0)*s, 9.0*s, fg);
+            draw_text("Trusted local Wi-Fi only; traffic is unencrypted. Anyone with this token can edit the scene.", (x + 14.0)*s, (y + 180.0)*s, 9.0*s, muted);
+            draw_rectangle((x + 14.0)*s, (y + 198.0)*s, 190.0*s, 36.0*s, panel_dark);
+            draw_rectangle_lines((x + 14.0)*s, (y + 198.0)*s, 190.0*s, 36.0*s, 1.0*s, accent);
+            draw_text(if self.mcp_server_enabled { "STOP SERVER" } else { "START SERVER" }, (x + 32.0)*s, (y + 221.0)*s, 11.0*s, accent);
+            draw_text("×", (x + 374.0)*s, (y + 24.0)*s, 18.0*s, fg);
+        }
 
         if self.show_display_settings {
             draw_rectangle(0.0, 0.0, w*s, h*s, Color::from_rgba(0, 0, 0, 145));

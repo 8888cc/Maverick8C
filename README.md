@@ -64,4 +64,15 @@ The current UI pass establishes the layout and interaction shell. Tool operation
 
 Maverick-8C is adding a local-first Model Context Protocol (MCP) interface. The protocol core exposes a bounded modeling-command queue and validated tools for adding primitives, transforming objects, and extruding the selected face. Scene mutations are designed to be applied by the render thread rather than a network thread.
 
-The MCP core is the first integration layer; the Android LAN transport, pairing UI, and connection controls are separate follow-up work. Until those are added, this build does not yet accept connections from AI clients. The intended deployment is same-network only, with explicit pairing and no VPS, hosted relay, or subscription.
+The MCP core is integrated with an authenticated Android LAN transport and an in-app pairing panel. The server starts only when enabled by the user and supports compatible MCP clients on the same trusted local network, with no VPS, hosted relay, or subscription.
+
+
+## Local AI connection (MCP)
+
+Maverick-8C includes an optional, local-network MCP server. Open **AI MCP** in the top bar and start the server while the phone and the compatible AI client are on the same Wi-Fi network. The panel displays the MCP endpoint and a cryptographically random bearer pairing token. Keep that token private; anyone holding it can edit the open scene. Stopping the server revokes the current token.
+
+The server binds to the active local IPv4 interface on port 8765 and does not use a VPS, hosted relay, cloud account, or paid service. Use a trusted private Wi-Fi network: the HTTP connection is not encrypted, so do not use the pairing token on public or untrusted Wi-Fi. It requires the client to send Streamable HTTP JSON-RPC requests to `/mcp` with `Authorization: Bearer <token>`, `Content-Type: application/json`, and `Accept: application/json, text/event-stream`. After initialization, clients must send `MCP-Protocol-Version: 2025-11-25`. The server rejects remote browser origins, oversized requests, unauthenticated calls, and unsupported methods.
+
+Available tools include reading scene information, adding primitives, creating custom polygon meshes, transforming objects, selecting faces, extruding faces, adding a humanoid armature, and generating automatic weights. Commands are validated and queued; the app's render thread applies scene changes and records undo snapshots. This does not enable arbitrary code execution or direct filesystem access.
+
+**Client compatibility:** use an MCP client that supports Streamable HTTP and custom endpoint + bearer-token authentication. The ChatGPT mobile app does not automatically connect to arbitrary private-LAN MCP endpoints; an MCP-capable client/connector is required. Cloud AI services also cannot reach this private endpoint unless they have a supported local-network bridge.

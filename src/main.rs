@@ -9,6 +9,7 @@ mod android_saf;
 mod stl;
 mod ply;
 mod mcp;
+mod mcp_http;
 use csg::BooleanOperation;
 use ui::{WorkspaceUi, Tool};
 use modeling::{ComponentMode, ModelingMesh};
@@ -439,13 +440,15 @@ async fn main() {
     let mut project_status = String::from("Unsaved project");
     let mut file_browser = file_browser::FileBrowser::default();
     let mcp_queue = mcp::ModelingCommandQueue::default();
-    let _mcp_core = mcp::McpServerCore::new(mcp_queue.clone());
+    let mcp_scene = mcp::McpSceneSnapshot::default();
+    let mut mcp_server: Option<mcp_http::McpLanServer> = None;
 
     loop {
         // MCP requests are queued by the transport and applied only on this render thread.
         for queued in mcp_queue.drain() {
             let applied = match queued.command {
                 mcp::ModelingCommand::AddPrimitive { kind } => {
+                    if objects.len() >= 10_000 { false } else {
                     let mut object = ModelingMesh::default();
                     object.vertices.clear();
                     object.faces.clear();
@@ -462,6 +465,52 @@ async fn main() {
                     selected_object = objects.len() - 1;
                     cube_selected = true;
                     true
+                    }
+                }
+                mcp::ModelingCommand::CreateMesh { vertices, faces } => {
+                    if vertices.is_empty() || faces.is_empty() || objects.len() >= 10_000 {
+                        false
+                    } else {
+                        push_undo(&mut undo_history, &objects);
+                        redo_history.clear();
+                        let mut object = ModelingMesh::default();
+                        object.vertices = vertices.into_iter().map(|point| vec3(point[0], point[1], point[2])).collect();
+                        object.faces = faces;
+                        object.selected_face = 0;
+                        object.location = vec3(objects.len() as f32 * 2.5, 0.0, 0.0);
+                        object.vertex_weights.clear();
+                        objects.push(object);
+                        selected_object = objects.len() - 1;
+                        workspace_ui.selected_object = selected_object;
+                        cube_selected = true;
+                        true
+                    }
+                }
+                mcp::ModelingCommand::SelectFace { object_index, face_index } => {
+                    if let Some(object) = objects.get_mut(object_index) {
+                        if face_index < object.faces.len() {
+                            object.selected_face = face_index;
+                            selected_object = object_index;
+                            workspace_ui.selected_object = selected_object;
+                            true
+                        } else { false }
+                    } else { false }
+                }
+                mcp::ModelingCommand::CreateHumanoidArmature { object_index } => {
+                    if object_index < objects.len() {
+                        push_undo(&mut undo_history, &objects);
+                        redo_history.clear();
+                        objects[object_index].add_humanoid_armature();
+                        true
+                    } else { false }
+                }
+                mcp::ModelingCommand::AutoWeightMesh { object_index } => {
+                    if object_index < objects.len() {
+                        push_undo(&mut undo_history, &objects);
+                        redo_history.clear();
+                        objects[object_index].auto_weights();
+                        true
+                    } else { false }
                 }
                 mcp::ModelingCommand::TransformObject { object_index, axis, operation, amount } => {
                     if object_index >= objects.len() { false } else {
@@ -490,6 +539,14 @@ async fn main() {
                 format!("AI modeling command #{} rejected: object index out of range", queued.id)
             };
         }
+
+        mcp_scene.replace(objects.iter().enumerate().map(|(object_index, object)| mcp::SceneObjectInfo {
+            object_index,
+            vertex_count: object.vertices.len(),
+            face_count: object.faces.len(),
+            bone_count: object.bones.len(),
+            selected_face: object.selected_face,
+        }).collect());
 
         clear_background(Color::from_rgba(29, 33, 39, 255));
 
@@ -522,6 +579,31 @@ async fn main() {
         } else {
             workspace_ui.handle_input()
         };
+        if workspace_ui.mcp_toggle_requested {
+            workspace_ui.mcp_toggle_requested = false;
+            if let Some(mut server) = mcp_server.take() {
+                server.stop();
+                workspace_ui.mcp_server_enabled = false;
+                workspace_ui.mcp_endpoint.clear();
+                workspace_ui.mcp_pairing_token.clear();
+                workspace_ui.mcp_status = String::from("Offline");
+            } else {
+                match mcp_http::McpLanServer::start(mcp_queue.clone(), mcp_scene.clone()) {
+                    Ok(server) => {
+                        workspace_ui.mcp_endpoint = server.endpoint.clone();
+                        workspace_ui.mcp_pairing_token = server.pairing_token.clone();
+                        workspace_ui.mcp_status = String::from("Listening — authenticated");
+                        workspace_ui.mcp_server_enabled = true;
+                        mcp_server = Some(server);
+                    }
+                    Err(error) => {
+                        workspace_ui.mcp_status = format!("Start failed: {}", error);
+                        workspace_ui.mcp_server_enabled = false;
+                    }
+                }
+            }
+            ui_consumed_input = true;
+        }
         if let Some(request) = workspace_ui.file_request.take() {
             match request {
                 1 | 4 => {
