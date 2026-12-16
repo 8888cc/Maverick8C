@@ -18,6 +18,10 @@ qrcodegen = "1.8"
 # otherwise defaults to building ARMv7 and x86 targets as well.
 build_targets = ["aarch64-linux-android"]
 
+# Android 12+ requires exported to be explicit for the launcher activity.
+[package.metadata.android.activity_attributes]
+"android:exported" = "true"
+
 [[package.metadata.android.permission]]
 name = "android.permission.INTERNET"
 
