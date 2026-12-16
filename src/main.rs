@@ -447,6 +447,7 @@ async fn main() {
         for queued in mcp_queue.drain() {
             let applied = match queued.command {
                 mcp::ModelingCommand::AddPrimitive { kind } => {
+                    if objects.len() >= 10_000 { false } else {
                     let mut object = ModelingMesh::default();
                     object.vertices.clear();
                     object.faces.clear();
@@ -463,6 +464,7 @@ async fn main() {
                     selected_object = objects.len() - 1;
                     cube_selected = true;
                     true
+                    }
                 }
                 mcp::ModelingCommand::CreateMesh { vertices, faces } => {
                     if vertices.is_empty() || faces.is_empty() || objects.len() >= 10_000 {
