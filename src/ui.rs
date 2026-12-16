@@ -113,7 +113,7 @@ impl WorkspaceUi {
         let h = screen_height() / self.ui_scale;
 
         if self.mcp_panel_open {
-            if self.hit(raw, w - 52.0, 84.0, 38.0, 30.0) {
+            if self.hit(raw, (w - 400.0).max(8.0) * 0.5 + 360.0, 84.0, 34.0, 30.0) {
                 self.mcp_panel_open = false;
             } else if self.hit(raw, (w - 400.0).max(8.0) * 0.5 + 14.0, 276.0, 190.0, 36.0) {
                 self.mcp_toggle_requested = true;
@@ -151,7 +151,7 @@ impl WorkspaceUi {
             else if p.x >= 205.0 && p.x < 270.0 { self.file_request = Some(2); }
             else if p.x >= 270.0 && p.x < 320.0 { self.file_request = Some(3); }
             else if p.x >= 320.0 && p.x < 370.0 { self.file_request = Some(4); }
-            else if p.x >= 350.0 && p.x < 430.0 { self.mcp_panel_open = true; }
+            else if p.x >= 370.0 && p.x < 440.0 { self.mcp_panel_open = true; }
             return true;
         }
         // Workspace tabs.
@@ -252,7 +252,7 @@ impl WorkspaceUi {
         draw_rectangle(0.0, 0.0, w*s, 32.0*s, panel_dark);
         draw_text("MAVERICK-8C", 12.0*s, 21.0*s, 16.0*s, fg);
         draw_text("File  Import  Export  Save  Open", 150.0*s, 21.0*s, 11.0*s, muted);
-        draw_text("AI MCP", 358.0*s, 21.0*s, 11.0*s, if self.mcp_server_enabled { GREEN } else { accent });
+        draw_text("AI MCP", 378.0*s, 21.0*s, 11.0*s, if self.mcp_server_enabled { GREEN } else { accent });
         draw_text("⚙", (w - 35.0)*s, 22.0*s, 18.0*s, fg);
         draw_line(0.0, 32.0*s, w*s, 32.0*s, 1.0*s, border);
 
