@@ -93,3 +93,8 @@ Clipboard integration uses Android's system clipboard. Desktop builds show a cle
 ### MCP access permissions
 
 The AI MCP panel starts in **Read-only** mode. In this mode, clients can inspect scene information, but editing tools are hidden from `tools/list` and any attempted edit is rejected by the server. Enable **Allow AI Edits** only when you want a paired client to change the open scene. The permission switch takes effect immediately without restarting the server; switching back to read-only blocks subsequent edit calls. Stopping the server still revokes the pairing token.
+
+
+### MCP scene object management
+
+AI clients can now duplicate and delete scene objects through MCP. Duplication preserves the full editable object state (mesh, modifiers, armature, and weights), offsets the copy slightly on X, and selects it. Deletion updates the active selection safely and refuses to remove the final remaining object. Both operations are queued for the render thread and recorded in the app's undo history.
