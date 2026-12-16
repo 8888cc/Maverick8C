@@ -127,15 +127,23 @@ impl McpServerCore {
             "tools/call" => {
                 let name = params.get("name").and_then(Value::as_str).unwrap_or("");
                 let arguments = params.get("arguments").unwrap_or(&Value::Null);
-                match self.call_tool(name, arguments) {
-                    Ok(queued_id) => Some(json!({
-                        "content": [{ "type": "text", "text": format!("Modeling command queued (id {}).", queued_id) }],
+                if name == "scene_info" {
+                    let snapshot = self.scene.read();
+                    Some(json!({
+                        "content": [{ "type": "text", "text": serde_json::to_string(&snapshot).unwrap_or_else(|_| "[]".into()) }],
                         "isError": false
-                    })),
-                    Err(message) => Some(json!({
-                        "content": [{ "type": "text", "text": message }],
-                        "isError": true
-                    })),
+                    }))
+                } else {
+                    match self.call_tool(name, arguments) {
+                        Ok(queued_id) => Some(json!({
+                            "content": [{ "type": "text", "text": format!("Modeling command queued (id {}).", queued_id) }],
+                            "isError": false
+                        })),
+                        Err(message) => Some(json!({
+                            "content": [{ "type": "text", "text": message }],
+                            "isError": true
+                        })),
+                    }
                 }
             }
             _ => {
@@ -266,6 +274,11 @@ fn error_response(id: Value, code: i32, message: &str) -> Value {
 fn tool_definitions() -> Vec<Value> {
     vec![
         json!({
+            "name": "scene_info",
+            "description": "Read current scene object indexes, mesh counts, armature counts, and selected face indexes.",
+            "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+        }),
+        json!({
             "name": "add_primitive",
             "description": "Add a cube, plane, or UV sphere as a new scene object.",
             "inputSchema": { "type": "object", "properties": {
@@ -279,7 +292,7 @@ fn tool_definitions() -> Vec<Value> {
                 "vertices": { "type": "array", "minItems": 1, "maxItems": 5000, "items": {
                     "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" }
                 }},
-                "faces": { "type": "array", "minItems": 1, "maxItems": 10000, "items": {
+                "faces": { "type": "array", "minItems": 1, "maxItems": 5000, "items": {
                     "type": "array", "minItems": 3, "maxItems": 64, "items": { "type": "integer", "minimum": 0 }
                 }}
             }, "required": ["vertices", "faces"], "additionalProperties": false }
@@ -347,7 +360,21 @@ mod tests {
     fn tool_list_exposes_modeling_tools() {
         let core = McpServerCore::new(ModelingCommandQueue::default());
         let response = core.handle_message(&request(2, "tools/list", json!({}))).unwrap();
-        assert_eq!(response["result"]["tools"].as_array().unwrap().len(), 7);
+        assert_eq!(response["result"]["tools"].as_array().unwrap().len(), 8);
+    }
+
+    #[test]
+    fn scene_info_returns_latest_snapshot() {
+        let queue = ModelingCommandQueue::default();
+        let scene = McpSceneSnapshot::default();
+        scene.replace(vec![SceneObjectInfo { object_index: 0, vertex_count: 8, face_count: 6, bone_count: 0, selected_face: 1 }]);
+        let core = McpServerCore::with_scene(queue, scene);
+        let response = core.handle_message(&request(7, "tools/call", json!({
+            "name": "scene_info", "arguments": {}
+        }))).unwrap();
+        let snapshot_text = response["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(snapshot_text.contains("vertex_count"));
+        assert!(snapshot_text.contains("face_count"));
     }
 
     #[test]
