@@ -1,7 +1,7 @@
 //! Authenticated local Streamable HTTP transport for the MCP core.
 //! One JSON-RPC message per HTTP request; no arbitrary file or shell access.
 
-use crate::mcp::{McpServerCore, ModelingCommandQueue, PROTOCOL_VERSION};
+use crate::mcp::{McpSceneSnapshot, McpServerCore, ModelingCommandQueue, PROTOCOL_VERSION};
 use getrandom::getrandom;
 use serde_json::Value;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -22,7 +22,7 @@ pub struct McpLanServer {
 }
 
 impl McpLanServer {
-    pub fn start(queue: ModelingCommandQueue) -> Result<Self, String> {
+    pub fn start(queue: ModelingCommandQueue, scene: McpSceneSnapshot) -> Result<Self, String> {
         let token = new_pairing_token()?;
         let ip = local_ipv4().ok_or_else(|| "No active local network address found. Connect to Wi-Fi and try again.".to_string())?;
         let listener = TcpListener::bind(SocketAddr::new(IpAddr::V4(ip), PORT))
@@ -30,7 +30,7 @@ impl McpLanServer {
         listener.set_nonblocking(true).map_err(|error| error.to_string())?;
         let endpoint = format!("http://{}:{}/mcp", ip, PORT);
         let (shutdown_tx, shutdown_rx) = mpsc::channel();
-        let core = McpServerCore::new(queue);
+        let core = McpServerCore::with_scene(queue, scene);
         let worker_token = token.clone();
         let worker = thread::Builder::new().name("maverick-mcp-lan".into()).spawn(move || {
             server_loop(listener, core, worker_token, shutdown_rx);
