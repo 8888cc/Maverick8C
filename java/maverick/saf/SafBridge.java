@@ -2,6 +2,9 @@ package maverick.saf;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.database.Cursor;
 import android.net.Uri;
 import android.provider.OpenableColumns;
@@ -37,6 +40,18 @@ public final class SafBridge {
 
     public static boolean isRequestPending() {
         return requestPending;
+    }
+
+    public boolean copyToClipboard(String text) {
+        if (activity == null || text == null) return false;
+        try {
+            ClipboardManager clipboard = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (clipboard == null) return false;
+            clipboard.setPrimaryClip(ClipData.newPlainText("Maverick-8C MCP", text));
+            return true;
+        } catch (RuntimeException error) {
+            return false;
+        }
     }
 
     public boolean openDocument() {
