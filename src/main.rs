@@ -440,6 +440,7 @@ async fn main() {
     let mut project_status = String::from("Unsaved project");
     let mut file_browser = file_browser::FileBrowser::default();
     let mcp_queue = mcp::ModelingCommandQueue::default();
+    let mcp_scene = mcp::McpSceneSnapshot::default();
     let mut mcp_server: Option<mcp_http::McpLanServer> = None;
 
     loop {
@@ -539,6 +540,14 @@ async fn main() {
             };
         }
 
+        mcp_scene.replace(objects.iter().enumerate().map(|(object_index, object)| mcp::SceneObjectInfo {
+            object_index,
+            vertex_count: object.vertices.len(),
+            face_count: object.faces.len(),
+            bone_count: object.bones.len(),
+            selected_face: object.selected_face,
+        }).collect());
+
         clear_background(Color::from_rgba(29, 33, 39, 255));
 
         workspace_ui.object_count = objects.len();
@@ -579,7 +588,7 @@ async fn main() {
                 workspace_ui.mcp_pairing_token.clear();
                 workspace_ui.mcp_status = String::from("Offline");
             } else {
-                match mcp_http::McpLanServer::start(mcp_queue.clone()) {
+                match mcp_http::McpLanServer::start(mcp_queue.clone(), mcp_scene.clone()) {
                     Ok(server) => {
                         workspace_ui.mcp_endpoint = server.endpoint.clone();
                         workspace_ui.mcp_pairing_token = server.pairing_token.clone();
