@@ -11,7 +11,7 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 const MAX_HEADER_BYTES: usize = 16 * 1024;
-const MAX_BODY_BYTES: usize = 1024 * 1024;
+const MAX_BODY_BYTES: usize = 256 * 1024;
 const PORT: u16 = 8765;
 
 pub struct McpLanServer {
@@ -127,7 +127,7 @@ fn handle_http(stream: &mut TcpStream, core: &McpServerCore, token: &str) -> std
     if !headers.get("content-type").map_or(false, |v| v.to_ascii_lowercase().starts_with("application/json")) {
         return respond(stream, 415, "Unsupported Media Type", None);
     }
-    let accept = headers.get("accept").map(String::as_str).unwrap_or("");
+    let accept = headers.get("accept").map(|value| value.to_ascii_lowercase()).unwrap_or_default();
     if !accept.contains("application/json") || !accept.contains("text/event-stream") {
         return respond(stream, 406, "Not Acceptable", None);
     }
@@ -231,7 +231,7 @@ mod tests {
             handle_http(&mut stream, &core, "test-token").unwrap();
         });
         let mut client = TcpStream::connect(address).unwrap();
-        client.write_all(b"POST /mcp HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nContent-Length: 44\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}").unwrap();
+        client.write_all(b"POST /mcp HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nContent-Length: 40\r\n\r\n{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}").unwrap();
         client.shutdown(std::net::Shutdown::Write).unwrap();
         let mut response = String::new();
         client.read_to_string(&mut response).unwrap();
