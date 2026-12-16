@@ -59,3 +59,9 @@ The workspace uses a Blender-inspired desktop layout adapted for touch devices:
 - Tool shortcuts: `Q` select, `G` move, `R` rotate, `S` scale, and `Tab` toggle Object/Edit mode.
 
 The current UI pass establishes the layout and interaction shell. Tool operations, persistence of display preferences, and full Blender-style panel behavior are subsequent implementation work.
+
+## Local AI / MCP integration
+
+Maverick-8C is adding a local-first Model Context Protocol (MCP) interface. The protocol core exposes a bounded modeling-command queue and validated tools for adding primitives, transforming objects, and extruding the selected face. Scene mutations are designed to be applied by the render thread rather than a network thread.
+
+The MCP core is the first integration layer; the Android LAN transport, pairing UI, and connection controls are separate follow-up work. Until those are added, this build does not yet accept connections from AI clients. The intended deployment is same-network only, with explicit pairing and no VPS, hosted relay, or subscription.
