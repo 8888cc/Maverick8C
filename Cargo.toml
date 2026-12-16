@@ -11,6 +11,7 @@ miniquad = "=0.4.8"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 getrandom = "0.2"
+qrcodegen = "1.8"
 
 [package.metadata.android]
 # The Android CI build targets 64-bit ARM devices only. cargo-quad-apk

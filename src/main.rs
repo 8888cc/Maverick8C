@@ -579,6 +579,22 @@ async fn main() {
         } else {
             workspace_ui.handle_input()
         };
+        if let Some(copy_kind) = workspace_ui.mcp_copy_requested.take() {
+            let value = match copy_kind {
+                1 => workspace_ui.mcp_endpoint.clone(),
+                2 => workspace_ui.mcp_pairing_token.clone(),
+                3 => workspace_ui.mcp_config_json.clone(),
+                _ => String::new(),
+            };
+            if value.is_empty() {
+                project_status = String::from("Start the local MCP server before copying connection details.");
+            } else if android_saf::copy_to_clipboard(&value) {
+                project_status = String::from("MCP connection details copied to clipboard.");
+            } else {
+                project_status = String::from("Clipboard is unavailable on this platform.");
+            }
+            ui_consumed_input = true;
+        }
         if workspace_ui.mcp_toggle_requested {
             workspace_ui.mcp_toggle_requested = false;
             if let Some(mut server) = mcp_server.take() {
@@ -586,13 +602,27 @@ async fn main() {
                 workspace_ui.mcp_server_enabled = false;
                 workspace_ui.mcp_endpoint.clear();
                 workspace_ui.mcp_pairing_token.clear();
+                workspace_ui.mcp_config_json.clear();
+                workspace_ui.mcp_qr_visible = false;
                 workspace_ui.mcp_status = String::from("Offline");
             } else {
                 match mcp_http::McpLanServer::start(mcp_queue.clone(), mcp_scene.clone()) {
                     Ok(server) => {
                         workspace_ui.mcp_endpoint = server.endpoint.clone();
                         workspace_ui.mcp_pairing_token = server.pairing_token.clone();
-                        workspace_ui.mcp_status = String::from("Listening — authenticated");
+                        workspace_ui.mcp_config_json = serde_json::json!({
+                            "mcpServers": {
+                                "maverick-8c": {
+                                    "type": "http",
+                                    "url": server.endpoint,
+                                    "headers": {
+                                        "Authorization": format!("Bearer {}", server.pairing_token)
+                                    }
+                                }
+                            }
+                        }).to_string();
+                        workspace_ui.mcp_qr_visible = false;
+                        workspace_ui.mcp_status = String::from("Listening — paired locally");
                         workspace_ui.mcp_server_enabled = true;
                         mcp_server = Some(server);
                     }

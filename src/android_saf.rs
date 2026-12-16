@@ -43,6 +43,25 @@ pub fn open_document() -> bool {
 pub fn open_document() -> bool { false }
 
 #[cfg(target_os = "android")]
+pub fn copy_to_clipboard(value: &str) -> bool {
+    use std::ffi::CString;
+    let Ok(value) = CString::new(value) else { return false; };
+    let bridge = state().lock().unwrap().bridge as ndk_sys::jobject;
+    if bridge.is_null() { return false; }
+    unsafe {
+        let env = android::attach_jni_env();
+        let jvalue = (**env).NewStringUTF.unwrap()(env, value.as_ptr());
+        if jvalue.is_null() { return false; }
+        ndk_utils::call_bool_method!(
+            env, bridge, "copyToClipboard", "(Ljava/lang/String;)Z", jvalue
+        ) != 0
+    }
+}
+
+#[cfg(not(target_os = "android"))]
+pub fn copy_to_clipboard(_value: &str) -> bool { false }
+
+#[cfg(target_os = "android")]
 pub fn create_document(bytes: Vec<u8>, file_name: &str, mime_type: &str) -> bool {
     use std::ffi::CString;
     let bridge = {

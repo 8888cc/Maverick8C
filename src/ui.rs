@@ -1,4 +1,5 @@
 use macroquad::prelude::*;
+use qrcodegen::{QrCode, QrCodeEcc};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ViewportShading { Wireframe, Solid, MaterialPreview, Textured }
@@ -46,6 +47,9 @@ pub struct WorkspaceUi {
     pub mcp_endpoint: String,
     pub mcp_pairing_token: String,
     pub mcp_status: String,
+    pub mcp_copy_requested: Option<u8>,
+    pub mcp_qr_visible: bool,
+    pub mcp_config_json: String,
     active_workspace: usize,
     selected_property_tab: usize,
 }
@@ -74,6 +78,9 @@ impl Default for WorkspaceUi {
             mcp_endpoint: String::new(),
             mcp_pairing_token: String::new(),
             mcp_status: String::from("Offline"),
+            mcp_copy_requested: None,
+            mcp_qr_visible: false,
+            mcp_config_json: String::new(),
             active_workspace: 0,
             selected_property_tab: 0,
         }
@@ -113,10 +120,19 @@ impl WorkspaceUi {
         let h = screen_height() / self.ui_scale;
 
         if self.mcp_panel_open {
-            if self.hit(raw, (w - 400.0).max(8.0) * 0.5 + 360.0, 84.0, 34.0, 30.0) {
+            let x = (w - 420.0).max(8.0) * 0.5;
+            if self.hit(raw, x + 382.0, 84.0, 28.0, 30.0) {
                 self.mcp_panel_open = false;
-            } else if self.hit(raw, (w - 400.0).max(8.0) * 0.5 + 14.0, 276.0, 190.0, 36.0) {
+            } else if self.hit(raw, x + 14.0, 334.0, 184.0, 34.0) {
                 self.mcp_toggle_requested = true;
+            } else if self.hit(raw, x + 210.0, 334.0, 92.0, 34.0) {
+                self.mcp_copy_requested = Some(1);
+            } else if self.hit(raw, x + 310.0, 334.0, 96.0, 34.0) {
+                self.mcp_copy_requested = Some(2);
+            } else if self.hit(raw, x + 210.0, 382.0, 196.0, 34.0) {
+                self.mcp_copy_requested = Some(3);
+            } else if self.hit(raw, x + 14.0, 382.0, 184.0, 34.0) {
+                self.mcp_qr_visible = !self.mcp_qr_visible;
             }
             return true;
         }
@@ -367,22 +383,39 @@ impl WorkspaceUi {
         draw_text("Maverick-8C  |  Blender-style workspace", 220.0*s, (h - 8.0)*s, 10.0*s, muted);
 
         if self.mcp_panel_open {
-            draw_rectangle(0.0, 0.0, w*s, h*s, Color::from_rgba(0, 0, 0, 175));
-            let x = (w - 400.0).max(8.0) * 0.5;
-            let y = 78.0;
-            draw_rectangle(x*s, y*s, 400.0*s, 250.0*s, panel);
-            draw_rectangle_lines(x*s, y*s, 400.0*s, 250.0*s, 1.5*s, accent);
-            draw_text("LOCAL AI / MCP CONNECTION", (x + 14.0)*s, (y + 25.0)*s, 14.0*s, fg);
-            draw_text(&format!("Status: {}", self.mcp_status), (x + 14.0)*s, (y + 54.0)*s, 11.0*s, if self.mcp_server_enabled { GREEN } else { muted });
-            draw_text("Endpoint", (x + 14.0)*s, (y + 83.0)*s, 10.0*s, muted);
-            draw_text(if self.mcp_endpoint.is_empty() { "Not running" } else { &self.mcp_endpoint }, (x + 14.0)*s, (y + 101.0)*s, 10.0*s, fg);
-            draw_text("Pairing token (keep private)", (x + 14.0)*s, (y + 130.0)*s, 10.0*s, muted);
-            draw_text(if self.mcp_pairing_token.is_empty() { "Generated when server starts" } else { &self.mcp_pairing_token }, (x + 14.0)*s, (y + 149.0)*s, 9.0*s, fg);
-            draw_text("Trusted local Wi-Fi only; traffic is unencrypted. Anyone with this token can edit the scene.", (x + 14.0)*s, (y + 180.0)*s, 9.0*s, muted);
-            draw_rectangle((x + 14.0)*s, (y + 198.0)*s, 190.0*s, 36.0*s, panel_dark);
-            draw_rectangle_lines((x + 14.0)*s, (y + 198.0)*s, 190.0*s, 36.0*s, 1.0*s, accent);
-            draw_text(if self.mcp_server_enabled { "STOP SERVER" } else { "START SERVER" }, (x + 32.0)*s, (y + 221.0)*s, 11.0*s, accent);
-            draw_text("×", (x + 374.0)*s, (y + 24.0)*s, 18.0*s, fg);
+            draw_rectangle(0.0, 0.0, w*s, h*s, Color::from_rgba(0, 0, 0, 185));
+            let x = (w - 420.0).max(8.0) * 0.5;
+            let y = 68.0;
+            draw_rectangle(x*s, y*s, 420.0*s, 366.0*s, panel);
+            draw_rectangle_lines(x*s, y*s, 420.0*s, 366.0*s, 1.5*s, accent);
+            draw_text("LOCAL AI / MCP PAIRING", (x + 14.0)*s, (y + 25.0)*s, 14.0*s, fg);
+            draw_text(&format!("Status: {}", self.mcp_status), (x + 14.0)*s, (y + 52.0)*s, 10.5*s, if self.mcp_server_enabled { GREEN } else { muted });
+            draw_text("MCP endpoint", (x + 14.0)*s, (y + 80.0)*s, 10.0*s, muted);
+            draw_text(if self.mcp_endpoint.is_empty() { "Start server to generate address" } else { &self.mcp_endpoint }, (x + 14.0)*s, (y + 98.0)*s, 9.5*s, fg);
+            draw_text("Bearer token — treat this like a password", (x + 14.0)*s, (y + 125.0)*s, 10.0*s, muted);
+            let token_display = if self.mcp_pairing_token.is_empty() { "Generated on start" } else { &self.mcp_pairing_token };
+            draw_text(token_display, (x + 14.0)*s, (y + 143.0)*s, 8.5*s, fg);
+            draw_text("Client profile: Generic Streamable HTTP", (x + 14.0)*s, (y + 170.0)*s, 9.5*s, accent);
+            draw_text("Use the endpoint as URL and add Authorization: Bearer <token>.", (x + 14.0)*s, (y + 190.0)*s, 8.5*s, muted);
+            if self.mcp_qr_visible && self.mcp_server_enabled {
+                draw_mcp_qr(&self.mcp_config_json, (x + 278.0)*s, (y + 48.0)*s, 126.0*s);
+                draw_text("Scan config", (x + 305.0)*s, (y + 188.0)*s, 8.0*s, muted);
+            } else {
+                draw_text("QR contains endpoint + bearer token.", (x + 14.0)*s, (y + 215.0)*s, 8.5*s, muted);
+            }
+            draw_text("Private Wi-Fi only. HTTP is unencrypted; anyone with the token can edit this scene.", (x + 14.0)*s, (y + 242.0)*s, 8.0*s, Color::from_rgba(235, 170, 100, 255));
+            draw_rectangle((x + 14.0)*s, (y + 266.0)*s, 184.0*s, 34.0*s, panel_dark);
+            draw_rectangle_lines((x + 14.0)*s, (y + 266.0)*s, 184.0*s, 34.0*s, 1.0*s, accent);
+            draw_text(if self.mcp_server_enabled { "STOP SERVER" } else { "START SERVER" }, (x + 30.0)*s, (y + 288.0)*s, 10.0*s, accent);
+            draw_rectangle((x + 210.0)*s, (y + 266.0)*s, 92.0*s, 34.0*s, panel_dark);
+            draw_text("COPY URL", (x + 222.0)*s, (y + 288.0)*s, 9.0*s, fg);
+            draw_rectangle((x + 310.0)*s, (y + 266.0)*s, 96.0*s, 34.0*s, panel_dark);
+            draw_text("COPY TOKEN", (x + 317.0)*s, (y + 288.0)*s, 8.5*s, fg);
+            draw_rectangle((x + 14.0)*s, (y + 314.0)*s, 184.0*s, 34.0*s, panel_dark);
+            draw_text(if self.mcp_qr_visible { "HIDE QR" } else { "SHOW QR" }, (x + 54.0)*s, (y + 336.0)*s, 9.0*s, fg);
+            draw_rectangle((x + 210.0)*s, (y + 314.0)*s, 196.0*s, 34.0*s, panel_dark);
+            draw_text("COPY CLIENT CONFIG", (x + 224.0)*s, (y + 336.0)*s, 9.0*s, fg);
+            draw_text("×", (x + 390.0)*s, (y + 23.0)*s, 17.0*s, fg);
         }
 
         if self.show_display_settings {
@@ -409,6 +442,28 @@ impl WorkspaceUi {
                 }
             }
             draw_text("×", (w - 42.0)*s, (y + 22.0)*s, 18.0*s, fg);
+        }
+    }
+}
+
+fn draw_mcp_qr(payload: &str, x: f32, y: f32, size: f32) {
+    if payload.is_empty() { return; }
+    let Ok(qr) = QrCode::encode_text(payload, QrCodeEcc::Medium) else { return; };
+    let modules = qr.size();
+    let quiet = 4.0_f32;
+    let cell = size / (modules as f32 + quiet * 2.0);
+    draw_rectangle(x, y, size, size, WHITE);
+    for row in 0..modules {
+        for column in 0..modules {
+            if qr.get_module(column, row) {
+                draw_rectangle(
+                    x + (column as f32 + quiet) * cell,
+                    y + (row as f32 + quiet) * cell,
+                    cell + 0.15,
+                    cell + 0.15,
+                    BLACK,
+                );
+            }
         }
     }
 }

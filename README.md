@@ -76,3 +76,15 @@ The server binds to the active local IPv4 interface on port 8765 and does not us
 Available tools include reading scene information, adding primitives, creating custom polygon meshes, transforming objects, selecting faces, extruding faces, adding a humanoid armature, and generating automatic weights. Commands are validated and queued; the app's render thread applies scene changes and records undo snapshots. This does not enable arbitrary code execution or direct filesystem access.
 
 **Client compatibility:** use an MCP client that supports Streamable HTTP and custom endpoint + bearer-token authentication. The ChatGPT mobile app does not automatically connect to arbitrary private-LAN MCP endpoints; an MCP-capable client/connector is required. Cloud AI services also cannot reach this private endpoint unless they have a supported local-network bridge.
+
+
+### Easier MCP pairing
+
+The AI MCP panel now provides:
+- A QR code containing a generic Streamable HTTP client profile with the endpoint and bearer token.
+- Separate copy actions for the endpoint, token, and complete JSON client configuration.
+- A generic `mcpServers` JSON profile for clients that support Streamable HTTP URL + custom headers.
+
+Scan the QR code only with a trusted MCP client that explicitly supports this profile format. Otherwise, copy the JSON configuration into the client's MCP settings and confirm that it accepts HTTP transport and custom Authorization headers. Client configuration formats vary; this generic profile is not guaranteed to be directly importable by every AI app.
+
+Clipboard integration uses Android's system clipboard. Desktop builds show a clear unavailable message rather than pretending a copy succeeded. The QR and copied configuration contain the bearer token, so close/hide the pairing panel and stop the server when finished. The existing trusted-Wi-Fi-only and unencrypted-HTTP warning still applies.
