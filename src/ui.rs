@@ -123,15 +123,15 @@ impl WorkspaceUi {
             let x = (w - 420.0).max(8.0) * 0.5;
             if self.hit(raw, x + 382.0, 84.0, 28.0, 30.0) {
                 self.mcp_panel_open = false;
-            } else if self.hit(raw, x + 14.0, 382.0, 184.0, 36.0) {
-                self.mcp_toggle_requested = true;
-            } else if self.hit(raw, x + 210.0, 382.0, 92.0, 36.0) {
-                self.mcp_copy_requested = Some(1);
-            } else if self.hit(raw, x + 310.0, 382.0, 96.0, 36.0) {
-                self.mcp_copy_requested = Some(2);
-            } else if self.hit(raw, x + 210.0, 334.0, 196.0, 34.0) {
-                self.mcp_copy_requested = Some(3);
             } else if self.hit(raw, x + 14.0, 334.0, 184.0, 34.0) {
+                self.mcp_toggle_requested = true;
+            } else if self.hit(raw, x + 210.0, 334.0, 92.0, 34.0) {
+                self.mcp_copy_requested = Some(1);
+            } else if self.hit(raw, x + 310.0, 334.0, 96.0, 34.0) {
+                self.mcp_copy_requested = Some(2);
+            } else if self.hit(raw, x + 210.0, 382.0, 196.0, 34.0) {
+                self.mcp_copy_requested = Some(3);
+            } else if self.hit(raw, x + 14.0, 382.0, 184.0, 34.0) {
                 self.mcp_qr_visible = !self.mcp_qr_visible;
             }
             return true;
