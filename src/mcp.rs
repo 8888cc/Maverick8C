@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub const PROTOCOL_VERSION: &str = "2025-11-25";
-const MAX_QUEUE_LENGTH: usize = 256;
+const MAX_QUEUE_LENGTH: usize = 32;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ModelingCommand {
@@ -186,8 +186,8 @@ fn required_usize(args: &Value, key: &str) -> Result<usize, String> {
 fn required_vertices(args: &Value) -> Result<Vec<[f32; 3]>, String> {
     let values = args.get("vertices").and_then(Value::as_array)
         .ok_or_else(|| "vertices must be an array of [x, y, z] coordinates".to_string())?;
-    if values.is_empty() || values.len() > 10_000 {
-        return Err("vertices must contain between 1 and 10000 entries".into());
+    if values.is_empty() || values.len() > 5_000 {
+        return Err("vertices must contain between 1 and 5000 entries".into());
     }
     values.iter().enumerate().map(|(index, value)| {
         let coordinates = value.as_array().ok_or_else(|| format!("vertex {} must be an array", index))?;
@@ -207,8 +207,8 @@ fn required_vertices(args: &Value) -> Result<Vec<[f32; 3]>, String> {
 fn required_faces(args: &Value, vertex_count: usize) -> Result<Vec<Vec<usize>>, String> {
     let values = args.get("faces").and_then(Value::as_array)
         .ok_or_else(|| "faces must be an array of vertex-index arrays".to_string())?;
-    if values.is_empty() || values.len() > 10_000 {
-        return Err("faces must contain between 1 and 10000 entries".into());
+    if values.is_empty() || values.len() > 5_000 {
+        return Err("faces must contain between 1 and 5000 entries".into());
     }
     values.iter().enumerate().map(|(face_index, value)| {
         let indices = value.as_array().ok_or_else(|| format!("face {} must be an array", face_index))?;
@@ -249,7 +249,7 @@ fn tool_definitions() -> Vec<Value> {
             "name": "create_mesh",
             "description": "Create a new editable polygon mesh from local-space vertices and face index loops.",
             "inputSchema": { "type": "object", "properties": {
-                "vertices": { "type": "array", "minItems": 1, "maxItems": 10000, "items": {
+                "vertices": { "type": "array", "minItems": 1, "maxItems": 5000, "items": {
                     "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" }
                 }},
                 "faces": { "type": "array", "minItems": 1, "maxItems": 10000, "items": {
