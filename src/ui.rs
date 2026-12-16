@@ -44,6 +44,7 @@ pub struct WorkspaceUi {
     pub mcp_panel_open: bool,
     pub mcp_toggle_requested: bool,
     pub mcp_server_enabled: bool,
+    pub mcp_allow_edits: bool,
     pub mcp_endpoint: String,
     pub mcp_pairing_token: String,
     pub mcp_status: String,
@@ -75,6 +76,7 @@ impl Default for WorkspaceUi {
             mcp_panel_open: false,
             mcp_toggle_requested: false,
             mcp_server_enabled: false,
+            mcp_allow_edits: false,
             mcp_endpoint: String::new(),
             mcp_pairing_token: String::new(),
             mcp_status: String::from("Offline"),
@@ -123,6 +125,8 @@ impl WorkspaceUi {
             let x = (w - 420.0).max(8.0) * 0.5;
             if self.hit(raw, x + 382.0, 84.0, 28.0, 30.0) {
                 self.mcp_panel_open = false;
+            } else if self.hit(raw, x + 14.0, 230.0, 190.0, 28.0) {
+                self.mcp_allow_edits = !self.mcp_allow_edits;
             } else if self.hit(raw, x + 14.0, 334.0, 184.0, 34.0) {
                 self.mcp_toggle_requested = true;
             } else if self.hit(raw, x + 210.0, 334.0, 92.0, 34.0) {
@@ -403,7 +407,11 @@ impl WorkspaceUi {
             } else {
                 draw_text("QR contains endpoint + bearer token.", (x + 14.0)*s, (y + 215.0)*s, 8.5*s, muted);
             }
-            draw_text("Private Wi-Fi only. HTTP is unencrypted; anyone with the token can edit this scene.", (x + 14.0)*s, (y + 242.0)*s, 8.0*s, Color::from_rgba(235, 170, 100, 255));
+            draw_text(if self.mcp_allow_edits { "Private Wi-Fi only. Paired clients can edit this scene." } else { "Private Wi-Fi only. Paired clients are read-only." }, (x + 14.0)*s, (y + 222.0)*s, 8.0*s, Color::from_rgba(235, 170, 100, 255));
+            draw_text("AI scene access", (x + 14.0)*s, (y + 235.0)*s, 9.5*s, muted);
+            draw_rectangle((x + 14.0)*s, (y + 240.0)*s, 190.0*s, 22.0*s, panel_dark);
+            draw_rectangle_lines((x + 14.0)*s, (y + 240.0)*s, 190.0*s, 22.0*s, 1.0*s, if self.mcp_allow_edits { GREEN } else { accent });
+            draw_text(if self.mcp_allow_edits { "ALLOW AI EDITS: ON" } else { "READ-ONLY: ON" }, (x + 24.0)*s, (y + 255.0)*s, 9.0*s, if self.mcp_allow_edits { GREEN } else { accent });
             draw_rectangle((x + 14.0)*s, (y + 266.0)*s, 184.0*s, 34.0*s, panel_dark);
             draw_rectangle_lines((x + 14.0)*s, (y + 266.0)*s, 184.0*s, 34.0*s, 1.0*s, accent);
             draw_text(if self.mcp_server_enabled { "STOP SERVER" } else { "START SERVER" }, (x + 30.0)*s, (y + 288.0)*s, 10.0*s, accent);
