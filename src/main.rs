@@ -595,6 +595,9 @@ async fn main() {
             }
             ui_consumed_input = true;
         }
+        if let Some(server) = mcp_server.as_ref() {
+            server.set_allow_edits(workspace_ui.mcp_allow_edits);
+        }
         if workspace_ui.mcp_toggle_requested {
             workspace_ui.mcp_toggle_requested = false;
             if let Some(mut server) = mcp_server.take() {
@@ -606,7 +609,7 @@ async fn main() {
                 workspace_ui.mcp_qr_visible = false;
                 workspace_ui.mcp_status = String::from("Offline");
             } else {
-                match mcp_http::McpLanServer::start(mcp_queue.clone(), mcp_scene.clone()) {
+                match mcp_http::McpLanServer::start(mcp_queue.clone(), mcp_scene.clone(), workspace_ui.mcp_allow_edits) {
                     Ok(server) => {
                         workspace_ui.mcp_endpoint = server.endpoint.clone();
                         workspace_ui.mcp_pairing_token = server.pairing_token.clone();
@@ -622,7 +625,7 @@ async fn main() {
                             }
                         }).to_string();
                         workspace_ui.mcp_qr_visible = false;
-                        workspace_ui.mcp_status = String::from("Listening — paired locally");
+                        workspace_ui.mcp_status = String::from(if workspace_ui.mcp_allow_edits { "Listening — editing enabled" } else { "Listening — read-only" });
                         workspace_ui.mcp_server_enabled = true;
                         mcp_server = Some(server);
                     }

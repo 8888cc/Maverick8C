@@ -69,7 +69,7 @@ The MCP core is integrated with an authenticated Android LAN transport and an in
 
 ## Local AI connection (MCP)
 
-Maverick-8C includes an optional, local-network MCP server. Open **AI MCP** in the top bar and start the server while the phone and the compatible AI client are on the same Wi-Fi network. The panel displays the MCP endpoint and a cryptographically random bearer pairing token. Keep that token private; anyone holding it can edit the open scene. Stopping the server revokes the current token.
+Maverick-8C includes an optional, local-network MCP server. Open **AI MCP** in the top bar and start the server while the phone and the compatible AI client are on the same Wi-Fi network. The panel displays the MCP endpoint and a cryptographically random bearer pairing token. Keep that token private; paired clients can edit the open scene only when Allow AI Edits is enabled. Stopping the server revokes the current token.
 
 The server binds to the active local IPv4 interface on port 8765 and does not use a VPS, hosted relay, cloud account, or paid service. Use a trusted private Wi-Fi network: the HTTP connection is not encrypted, so do not use the pairing token on public or untrusted Wi-Fi. It requires the client to send Streamable HTTP JSON-RPC requests to `/mcp` with `Authorization: Bearer <token>`, `Content-Type: application/json`, and `Accept: application/json, text/event-stream`. After initialization, clients must send `MCP-Protocol-Version: 2025-11-25`. The server rejects remote browser origins, oversized requests, unauthenticated calls, and unsupported methods.
 
@@ -88,3 +88,8 @@ The AI MCP panel now provides:
 Scan the QR code only with a trusted MCP client that explicitly supports this profile format. Otherwise, copy the JSON configuration into the client's MCP settings and confirm that it accepts HTTP transport and custom Authorization headers. Client configuration formats vary; this generic profile is not guaranteed to be directly importable by every AI app.
 
 Clipboard integration uses Android's system clipboard. Desktop builds show a clear unavailable message rather than pretending a copy succeeded. The QR and copied configuration contain the bearer token, so close/hide the pairing panel and stop the server when finished. The existing trusted-Wi-Fi-only and unencrypted-HTTP warning still applies.
+
+
+### MCP access permissions
+
+The AI MCP panel starts in **Read-only** mode. In this mode, clients can inspect scene information, but editing tools are hidden from `tools/list` and any attempted edit is rejected by the server. Enable **Allow AI Edits** only when you want a paired client to change the open scene. The permission switch takes effect immediately without restarting the server; switching back to read-only blocks subsequent edit calls. Stopping the server still revokes the pairing token.
