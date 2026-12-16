@@ -8,6 +8,7 @@ mod file_browser;
 mod android_saf;
 mod stl;
 mod ply;
+mod mcp;
 use csg::BooleanOperation;
 use ui::{WorkspaceUi, Tool};
 use modeling::{ComponentMode, ModelingMesh};
@@ -437,8 +438,59 @@ async fn main() {
     let mut inset_amount = 0.15;
     let mut project_status = String::from("Unsaved project");
     let mut file_browser = file_browser::FileBrowser::default();
+    let mcp_queue = mcp::ModelingCommandQueue::default();
+    let _mcp_core = mcp::McpServerCore::new(mcp_queue.clone());
 
     loop {
+        // MCP requests are queued by the transport and applied only on this render thread.
+        for queued in mcp_queue.drain() {
+            let applied = match queued.command {
+                mcp::ModelingCommand::AddPrimitive { kind } => {
+                    let mut object = ModelingMesh::default();
+                    object.vertices.clear();
+                    object.faces.clear();
+                    let primitive = match kind {
+                        mcp::PrimitiveKind::Cube => 1,
+                        mcp::PrimitiveKind::Plane => 2,
+                        mcp::PrimitiveKind::UvSphere => 3,
+                    };
+                    object.append_primitive(primitive);
+                    object.location = vec3(objects.len() as f32 * 2.5, 0.0, 0.0);
+                    push_undo(&mut undo_history, &objects);
+                    redo_history.clear();
+                    objects.push(object);
+                    selected_object = objects.len() - 1;
+                    cube_selected = true;
+                    true
+                }
+                mcp::ModelingCommand::TransformObject { object_index, axis, operation, amount } => {
+                    if object_index >= objects.len() { false } else {
+                        push_undo(&mut undo_history, &objects);
+                        redo_history.clear();
+                        match operation {
+                            mcp::TransformOperation::Translate => objects[object_index].translate(axis, amount),
+                            mcp::TransformOperation::Rotate => objects[object_index].rotate(axis, amount),
+                            mcp::TransformOperation::Scale => objects[object_index].scale_axis(axis, amount),
+                        }
+                        true
+                    }
+                }
+                mcp::ModelingCommand::ExtrudeSelectedFace { object_index, distance } => {
+                    if object_index >= objects.len() { false } else {
+                        push_undo(&mut undo_history, &objects);
+                        redo_history.clear();
+                        objects[object_index].extrude_selected_face(distance);
+                        true
+                    }
+                }
+            };
+            project_status = if applied {
+                format!("AI modeling command #{} applied", queued.id)
+            } else {
+                format!("AI modeling command #{} rejected: object index out of range", queued.id)
+            };
+        }
+
         clear_background(Color::from_rgba(29, 33, 39, 255));
 
         workspace_ui.object_count = objects.len();
