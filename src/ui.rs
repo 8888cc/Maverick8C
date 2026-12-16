@@ -125,7 +125,7 @@ impl WorkspaceUi {
             let x = (w - 420.0).max(8.0) * 0.5;
             if self.hit(raw, x + 382.0, 84.0, 28.0, 30.0) {
                 self.mcp_panel_open = false;
-            } else if self.hit(raw, x + 14.0, 230.0, 190.0, 28.0) {
+            } else if self.hit(raw, x + 14.0, 240.0, 190.0, 22.0) {
                 self.mcp_allow_edits = !self.mcp_allow_edits;
             } else if self.hit(raw, x + 14.0, 334.0, 184.0, 34.0) {
                 self.mcp_toggle_requested = true;
