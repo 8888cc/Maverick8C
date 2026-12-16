@@ -14,6 +14,10 @@ const MAX_QUEUE_LENGTH: usize = 256;
 #[derive(Clone, Debug, PartialEq)]
 pub enum ModelingCommand {
     AddPrimitive { kind: PrimitiveKind },
+    CreateMesh { vertices: Vec<[f32; 3]>, faces: Vec<Vec<usize>> },
+    SelectFace { object_index: usize, face_index: usize },
+    CreateHumanoidArmature { object_index: usize },
+    AutoWeightMesh { object_index: usize },
     TransformObject { object_index: usize, axis: usize, operation: TransformOperation, amount: f32 },
     ExtrudeSelectedFace { object_index: usize, distance: f32 },
 }
@@ -126,6 +130,21 @@ impl McpServerCore {
                 };
                 ModelingCommand::AddPrimitive { kind }
             }
+            "create_mesh" => {
+                let vertices = required_vertices(args)?;
+                let faces = required_faces(args, vertices.len())?;
+                ModelingCommand::CreateMesh { vertices, faces }
+            }
+            "select_face" => ModelingCommand::SelectFace {
+                object_index: required_usize(args, "object_index")?,
+                face_index: required_usize(args, "face_index")?,
+            },
+            "create_humanoid_armature" => ModelingCommand::CreateHumanoidArmature {
+                object_index: required_usize(args, "object_index")?,
+            },
+            "auto_weight_mesh" => ModelingCommand::AutoWeightMesh {
+                object_index: required_usize(args, "object_index")?,
+            },
             "transform_object" => {
                 let object_index = required_usize(args, "object_index")?;
                 let axis = match args.get("axis").and_then(Value::as_str) {
@@ -164,6 +183,50 @@ fn required_usize(args: &Value, key: &str) -> Result<usize, String> {
         .ok_or_else(|| format!("{} must be a non-negative integer", key))
 }
 
+fn required_vertices(args: &Value) -> Result<Vec<[f32; 3]>, String> {
+    let values = args.get("vertices").and_then(Value::as_array)
+        .ok_or_else(|| "vertices must be an array of [x, y, z] coordinates".to_string())?;
+    if values.is_empty() || values.len() > 10_000 {
+        return Err("vertices must contain between 1 and 10000 entries".into());
+    }
+    values.iter().enumerate().map(|(index, value)| {
+        let coordinates = value.as_array().ok_or_else(|| format!("vertex {} must be an array", index))?;
+        if coordinates.len() != 3 { return Err(format!("vertex {} must contain exactly 3 coordinates", index)); }
+        let mut point = [0.0_f32; 3];
+        for axis in 0..3 {
+            let number = coordinates[axis].as_f64().ok_or_else(|| format!("vertex {} coordinate {} must be numeric", index, axis))? as f32;
+            if !number.is_finite() || number.abs() > 100_000.0 {
+                return Err(format!("vertex {} coordinate {} is outside the allowed range", index, axis));
+            }
+            point[axis] = number;
+        }
+        Ok(point)
+    }).collect()
+}
+
+fn required_faces(args: &Value, vertex_count: usize) -> Result<Vec<Vec<usize>>, String> {
+    let values = args.get("faces").and_then(Value::as_array)
+        .ok_or_else(|| "faces must be an array of vertex-index arrays".to_string())?;
+    if values.is_empty() || values.len() > 10_000 {
+        return Err("faces must contain between 1 and 10000 entries".into());
+    }
+    values.iter().enumerate().map(|(face_index, value)| {
+        let indices = value.as_array().ok_or_else(|| format!("face {} must be an array", face_index))?;
+        if !(3..=64).contains(&indices.len()) {
+            return Err(format!("face {} must contain between 3 and 64 vertex indices", face_index));
+        }
+        let mut face = Vec::with_capacity(indices.len());
+        for index in indices {
+            let vertex = index.as_u64().and_then(|value| usize::try_from(value).ok())
+                .ok_or_else(|| format!("face {} contains an invalid vertex index", face_index))?;
+            if vertex >= vertex_count { return Err(format!("face {} references a vertex outside the mesh", face_index)); }
+            if face.contains(&vertex) { return Err(format!("face {} contains duplicate vertex indices", face_index)); }
+            face.push(vertex);
+        }
+        Ok(face)
+    }).collect()
+}
+
 fn required_finite_number(args: &Value, key: &str) -> Result<f32, String> {
     let value = args.get(key).and_then(Value::as_f64).ok_or_else(|| format!("{} must be a number", key))? as f32;
     if value.is_finite() { Ok(value) } else { Err(format!("{} must be finite", key)) }
@@ -181,6 +244,40 @@ fn tool_definitions() -> Vec<Value> {
             "inputSchema": { "type": "object", "properties": {
                 "kind": { "type": "string", "enum": ["cube", "plane", "uv_sphere"] }
             }, "required": ["kind"], "additionalProperties": false }
+        }),
+        json!({
+            "name": "create_mesh",
+            "description": "Create a new editable polygon mesh from local-space vertices and face index loops.",
+            "inputSchema": { "type": "object", "properties": {
+                "vertices": { "type": "array", "minItems": 1, "maxItems": 10000, "items": {
+                    "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" }
+                }},
+                "faces": { "type": "array", "minItems": 1, "maxItems": 10000, "items": {
+                    "type": "array", "minItems": 3, "maxItems": 64, "items": { "type": "integer", "minimum": 0 }
+                }}
+            }, "required": ["vertices", "faces"], "additionalProperties": false }
+        }),
+        json!({
+            "name": "select_face",
+            "description": "Set the active face on an object by its zero-based face index.",
+            "inputSchema": { "type": "object", "properties": {
+                "object_index": { "type": "integer", "minimum": 0 },
+                "face_index": { "type": "integer", "minimum": 0 }
+            }, "required": ["object_index", "face_index"], "additionalProperties": false }
+        }),
+        json!({
+            "name": "create_humanoid_armature",
+            "description": "Add the built-in humanoid armature to an existing mesh object.",
+            "inputSchema": { "type": "object", "properties": {
+                "object_index": { "type": "integer", "minimum": 0 }
+            }, "required": ["object_index"], "additionalProperties": false }
+        }),
+        json!({
+            "name": "auto_weight_mesh",
+            "description": "Generate automatic bone weights for an object's existing armature.",
+            "inputSchema": { "type": "object", "properties": {
+                "object_index": { "type": "integer", "minimum": 0 }
+            }, "required": ["object_index"], "additionalProperties": false }
         }),
         json!({
             "name": "transform_object",
@@ -223,7 +320,7 @@ mod tests {
     fn tool_list_exposes_modeling_tools() {
         let core = McpServerCore::new(ModelingCommandQueue::default());
         let response = core.handle_message(&request(2, "tools/list", json!({}))).unwrap();
-        assert_eq!(response["result"]["tools"].as_array().unwrap().len(), 3);
+        assert_eq!(response["result"]["tools"].as_array().unwrap().len(), 7);
     }
 
     #[test]
@@ -235,6 +332,34 @@ mod tests {
         }))).unwrap();
         assert_eq!(response["result"]["isError"], false);
         assert_eq!(queue.drain()[0].command, ModelingCommand::AddPrimitive { kind: PrimitiveKind::UvSphere });
+    }
+
+    #[test]
+    fn create_mesh_queues_valid_topology() {
+        let queue = ModelingCommandQueue::default();
+        let core = McpServerCore::new(queue.clone());
+        let response = core.handle_message(&request(5, "tools/call", json!({
+            "name": "create_mesh",
+            "arguments": {
+                "vertices": [[0,0,0],[1,0,0],[0,1,0]],
+                "faces": [[0,1,2]]
+            }
+        }))).unwrap();
+        assert_eq!(response["result"]["isError"], false);
+        assert!(matches!(queue.drain()[0].command, ModelingCommand::CreateMesh { .. }));
+    }
+
+    #[test]
+    fn create_mesh_rejects_out_of_range_face_indices() {
+        let core = McpServerCore::new(ModelingCommandQueue::default());
+        let response = core.handle_message(&request(6, "tools/call", json!({
+            "name": "create_mesh",
+            "arguments": {
+                "vertices": [[0,0,0],[1,0,0],[0,1,0]],
+                "faces": [[0,1,3]]
+            }
+        }))).unwrap();
+        assert_eq!(response["result"]["isError"], true);
     }
 
     #[test]
