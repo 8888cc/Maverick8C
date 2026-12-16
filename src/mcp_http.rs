@@ -1,0 +1,224 @@
+//! Authenticated local Streamable HTTP transport for the MCP core.
+//! One JSON-RPC message per HTTP request; no arbitrary file or shell access.
+
+use crate::mcp::{McpServerCore, ModelingCommandQueue, PROTOCOL_VERSION};
+use getrandom::getrandom;
+use serde_json::Value;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
+use std::sync::mpsc::{self, Sender, TryRecvError};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
+
+const MAX_HEADER_BYTES: usize = 16 * 1024;
+const MAX_BODY_BYTES: usize = 64 * 1024;
+const PORT: u16 = 8765;
+
+pub struct McpLanServer {
+    pub endpoint: String,
+    pub pairing_token: String,
+    shutdown: Option<Sender<()>>,
+    worker: Option<JoinHandle<()>>,
+}
+
+impl McpLanServer {
+    pub fn start(queue: ModelingCommandQueue) -> Result<Self, String> {
+        let token = new_pairing_token()?;
+        let listener = TcpListener::bind(SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), PORT))
+            .map_err(|error| format!("Could not start local MCP server on port {}: {}", PORT, error))?;
+        listener.set_nonblocking(true).map_err(|error| error.to_string())?;
+        let endpoint = match local_ipv4() {
+            Some(ip) => format!("http://{}:{}/mcp", ip, PORT),
+            None => format!("http://<device-ip>:{}/mcp", PORT),
+        };
+        let (shutdown_tx, shutdown_rx) = mpsc::channel();
+        let core = McpServerCore::new(queue);
+        let worker = thread::Builder::new().name("maverick-mcp-lan".into()).spawn(move || {
+            server_loop(listener, core, token.clone(), shutdown_rx);
+        }).map_err(|error| format!("Could not start MCP worker: {}", error))?;
+
+        Ok(Self {
+            endpoint,
+            pairing_token: token,
+            shutdown: Some(shutdown_tx),
+            worker: Some(worker),
+        })
+    }
+
+    pub fn stop(&mut self) {
+        if let Some(sender) = self.shutdown.take() { let _ = sender.send(()); }
+        if let Some(worker) = self.worker.take() { let _ = worker.join(); }
+    }
+}
+
+impl Drop for McpLanServer {
+    fn drop(&mut self) { self.stop(); }
+}
+
+fn new_pairing_token() -> Result<String, String> {
+    let mut bytes = [0u8; 24];
+    getrandom(&mut bytes).map_err(|error| format!("Secure random generator unavailable: {}", error))?;
+    Ok(bytes.iter().map(|byte| format!("{:02x}", byte)).collect())
+}
+
+fn local_ipv4() -> Option<Ipv4Addr> {
+    let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("192.0.2.1:80").ok()?;
+    match socket.local_addr().ok()?.ip() {
+        IpAddr::V4(address) if !address.is_unspecified() => Some(address),
+        _ => None,
+    }
+}
+
+fn server_loop(listener: TcpListener, core: McpServerCore, token: String, shutdown: mpsc::Receiver<()>) {
+    loop {
+        match shutdown.try_recv() {
+            Ok(()) | Err(TryRecvError::Disconnected) => break,
+            Err(TryRecvError::Empty) => {}
+        }
+        match listener.accept() {
+            Ok((mut stream, _peer)) => {
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(4)));
+                let _ = stream.set_write_timeout(Some(Duration::from_secs(4)));
+                let _ = handle_http(&mut stream, &core, &token);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                thread::sleep(Duration::from_millis(40));
+            }
+            Err(_) => thread::sleep(Duration::from_millis(100)),
+        }
+    }
+}
+
+fn handle_http(stream: &mut TcpStream, core: &McpServerCore, token: &str) -> std::io::Result<()> {
+    let mut reader = BufReader::new(stream.try_clone()?);
+    let mut request_line = String::new();
+    if reader.read_line(&mut request_line)? == 0 { return Ok(()); }
+    let mut parts = request_line.split_whitespace();
+    let method = parts.next().unwrap_or("");
+    let path = parts.next().unwrap_or("");
+    let mut headers = std::collections::HashMap::<String, String>::new();
+    let mut header_bytes = request_line.len();
+    loop {
+        let mut line = String::new();
+        let read = reader.read_line(&mut line)?;
+        if read == 0 { return respond(stream, 400, "Bad Request", None); }
+        header_bytes += read;
+        if header_bytes > MAX_HEADER_BYTES { return respond(stream, 431, "Request Header Fields Too Large", None); }
+        if line == "\r\n" || line == "\n" { break; }
+        if let Some((name, value)) = line.split_once(':') {
+            headers.insert(name.trim().to_ascii_lowercase(), value.trim().to_string());
+        } else {
+            return respond(stream, 400, "Bad Request", None);
+        }
+    }
+
+    if path != "/mcp" { return respond(stream, 404, "Not Found", None); }
+    if let Some(origin) = headers.get("origin") {
+        if !valid_origin(origin) { return respond(stream, 403, "Forbidden", None); }
+    }
+    let expected = format!("Bearer {}", token);
+    let supplied = headers.get("authorization").map(String::as_str).unwrap_or("");
+    if !constant_time_eq(supplied.as_bytes(), expected.as_bytes()) {
+        return respond(stream, 401, "Unauthorized", None);
+    }
+    if method == "GET" || method == "DELETE" {
+        return respond(stream, 405, "Method Not Allowed", None);
+    }
+    if method != "POST" { return respond(stream, 405, "Method Not Allowed", None); }
+    if !headers.get("content-type").map_or(false, |v| v.to_ascii_lowercase().starts_with("application/json")) {
+        return respond(stream, 415, "Unsupported Media Type", None);
+    }
+    let accept = headers.get("accept").map(String::as_str).unwrap_or("");
+    if !accept.contains("application/json") || !accept.contains("text/event-stream") {
+        return respond(stream, 406, "Not Acceptable", None);
+    }
+    if headers.contains_key("transfer-encoding") {
+        return respond(stream, 400, "Chunked transfer encoding is not supported", None);
+    }
+    let length = match headers.get("content-length").and_then(|v| v.parse::<usize>().ok()) {
+        Some(value) if value <= MAX_BODY_BYTES => value,
+        Some(_) => return respond(stream, 413, "Payload Too Large", None),
+        None => return respond(stream, 411, "Length Required", None),
+    };
+    let mut body = vec![0u8; length];
+    reader.read_exact(&mut body)?;
+    let message: Value = match serde_json::from_slice(&body) {
+        Ok(value) => value,
+        Err(_) => return respond(stream, 400, "Invalid JSON", None),
+    };
+
+    let method_name = message.get("method").and_then(Value::as_str).unwrap_or("");
+    if method_name != "initialize" {
+        match headers.get("mcp-protocol-version").map(String::as_str) {
+            Some(PROTOCOL_VERSION) => {}
+            _ => return respond(stream, 400, "Missing or unsupported MCP-Protocol-Version", None),
+        }
+    }
+    let response = core.handle_message(&message);
+    match response {
+        Some(value) => {
+            let bytes = serde_json::to_vec(&value).unwrap_or_else(|_| b"{}".to_vec());
+            respond_bytes(stream, 200, "OK", Some(("application/json", bytes)))
+        }
+        None => respond(stream, 202, "Accepted", None),
+    }
+}
+
+fn valid_origin(origin: &str) -> bool {
+    matches!(origin, "http://localhost" | "https://localhost"
+        | "http://127.0.0.1" | "https://127.0.0.1"
+        | "http://[::1]" | "https://[::1]")
+}
+
+fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
+    let mut difference = left.len() ^ right.len();
+    let max = left.len().max(right.len());
+    for index in 0..max {
+        difference |= (left.get(index).copied().unwrap_or(0) ^ right.get(index).copied().unwrap_or(0)) as usize;
+    }
+    difference == 0
+}
+
+fn respond(stream: &mut TcpStream, status: u16, reason: &str, body: Option<&str>) -> std::io::Result<()> {
+    let payload = body.map(|text| ("text/plain; charset=utf-8", text.as_bytes().to_vec()));
+    respond_bytes(stream, status, reason, payload)
+}
+
+fn respond_bytes(stream: &mut TcpStream, status: u16, reason: &str, body: Option<(&str, Vec<u8>)>) -> std::io::Result<()> {
+    let (content_type, bytes) = body.unwrap_or(("application/json", Vec::new()));
+    write!(stream, "HTTP/1.1 {} {}\r\n", status, reason)?;
+    write!(stream, "Content-Type: {}\r\n", content_type)?;
+    write!(stream, "Content-Length: {}\r\n", bytes.len())?;
+    write!(stream, "Connection: close\r\n")?;
+    write!(stream, "Cache-Control: no-store\r\n\r\n")?;
+    stream.write_all(&bytes)?;
+    stream.flush()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn origin_validation_rejects_remote_web_origins() {
+        assert!(valid_origin("http://localhost"));
+        assert!(valid_origin("http://127.0.0.1"));
+        assert!(!valid_origin("https://evil.example"));
+        assert!(!valid_origin("http://192.168.1.20"));
+    }
+
+    #[test]
+    fn token_comparison_checks_equal_and_unequal_values() {
+        assert!(constant_time_eq(b"secret", b"secret"));
+        assert!(!constant_time_eq(b"secret", b"secreT"));
+        assert!(!constant_time_eq(b"secret", b"short"));
+    }
+
+    #[test]
+    fn generated_pairing_token_is_192_bits_of_hex() {
+        let token = new_pairing_token().unwrap();
+        assert_eq!(token.len(), 48);
+        assert!(token.chars().all(|character| character.is_ascii_hexdigit()));
+    }
+}
