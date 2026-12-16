@@ -8,6 +8,7 @@ mod file_browser;
 mod android_saf;
 mod stl;
 mod ply;
+mod mcp;
 use csg::BooleanOperation;
 use ui::{WorkspaceUi, Tool};
 use modeling::{ComponentMode, ModelingMesh};
