@@ -9,6 +9,7 @@ mod android_saf;
 mod stl;
 mod ply;
 mod mcp;
+mod mcp_http;
 use csg::BooleanOperation;
 use ui::{WorkspaceUi, Tool};
 use modeling::{ComponentMode, ModelingMesh};
@@ -440,6 +441,7 @@ async fn main() {
     let mut file_browser = file_browser::FileBrowser::default();
     let mcp_queue = mcp::ModelingCommandQueue::default();
     let _mcp_core = mcp::McpServerCore::new(mcp_queue.clone());
+    let mut mcp_server: Option<mcp_http::McpLanServer> = None;
 
     loop {
         // MCP requests are queued by the transport and applied only on this render thread.
@@ -522,6 +524,31 @@ async fn main() {
         } else {
             workspace_ui.handle_input()
         };
+        if workspace_ui.mcp_toggle_requested {
+            workspace_ui.mcp_toggle_requested = false;
+            if let Some(mut server) = mcp_server.take() {
+                server.stop();
+                workspace_ui.mcp_server_enabled = false;
+                workspace_ui.mcp_endpoint.clear();
+                workspace_ui.mcp_pairing_token.clear();
+                workspace_ui.mcp_status = String::from("Offline");
+            } else {
+                match mcp_http::McpLanServer::start(mcp_queue.clone()) {
+                    Ok(server) => {
+                        workspace_ui.mcp_endpoint = server.endpoint.clone();
+                        workspace_ui.mcp_pairing_token = server.pairing_token.clone();
+                        workspace_ui.mcp_status = String::from("Listening — authenticated");
+                        workspace_ui.mcp_server_enabled = true;
+                        mcp_server = Some(server);
+                    }
+                    Err(error) => {
+                        workspace_ui.mcp_status = format!("Start failed: {}", error);
+                        workspace_ui.mcp_server_enabled = false;
+                    }
+                }
+            }
+            ui_consumed_input = true;
+        }
         if let Some(request) = workspace_ui.file_request.take() {
             match request {
                 1 | 4 => {
